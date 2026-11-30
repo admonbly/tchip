@@ -278,6 +278,40 @@ button {
 .plus-ico { font-size: 22px; line-height: 1.2; }
 .plus-gratuit { text-align: center; font-weight: 700; color: var(--encre-douce); margin: 0 0 14px; }
 .plus-note { text-align: center; font-weight: 800; color: var(--menthe); margin: 0; }
+.plus-offres { display: grid; gap: 10px; margin: 0 0 10px; }
+.plus-offre { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px;
+  border: var(--bord); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--pop-sm); }
+.plus-offre b { display: block; font-size: 17px; }
+.plus-offre span { color: var(--encre-douce); font-weight: 700; }
+.plus-offre .btn { width: auto; min-height: 44px; padding: 8px 18px; font-size: 15px; }
+.plus-activer { margin: 4px 0 0; }
+.plus-activer summary { cursor: pointer; font-weight: 700; color: var(--encre-douce); text-align: center; padding: 6px; }
+.plus-activer form { display: grid; gap: 10px; margin-top: 8px; }
+.plus-activer input { font: inherit; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; text-align: center;
+  padding: 12px; border: var(--bord); border-radius: var(--r-md); background: var(--surface); color: var(--encre); }
+.code-activation { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  font-weight: 800; letter-spacing: .05em; padding: 10px 14px; border: 2px dashed var(--encre); border-radius: var(--r-md); }
+.code-activation span { user-select: all; -webkit-user-select: all; }
+.plus-code { display: grid; gap: 10px; margin: 0 0 14px; }
+.plus-code p { margin: 0; }
+a.btn { text-decoration: none; }
+.marque { display: flex; align-items: center; gap: 8px; }
+/* Compte */
+.form-compte .btn { margin-top: 8px; }
+.champ-tel { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px; }
+.champ-tel select, .champ-tel input { min-width: 0; }
+.liens-compte { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 12px; }
+.liens-compte .lien { background: none; border: none; padding: 6px 0; font: inherit; font-weight: 700; color: var(--encre); text-decoration: underline; cursor: pointer; }
+.topbar .badge-plus { font: inherit; font-weight: 800; font-size: 12px; cursor: pointer; }
+
+/* ---------- Tchip+ actif : l'app passe en or (comme « Super » ailleurs), jusqu'à la fin de l'abonnement ---------- */
+html.plus { --papier: #FFF1D0; --sable: #FFE6A6; }
+@media (prefers-color-scheme: dark) { html.plus:not([data-theme="light"]) { --papier: #1C1530; --sable: #3B2F5C; } }
+html.plus[data-theme="dark"] { --papier: #1C1530; --sable: #3B2F5C; }
+html.plus[data-theme="light"] { --papier: #FFF1D0; --sable: #FFE6A6; }
+.plus .btn:not(.secondaire) { background: linear-gradient(135deg, #FFD54A, #FF9F1C); }
+.plus .onglets button.actif { background: linear-gradient(135deg, #FFE08A, #FFC233); color: var(--encre-fixe); }
+.plus .wordmark > path { fill: #F5B700; }
 .culture-q { font-size: 23px; line-height: 1.25; }
 .culture-promo { text-align: center; border-color: var(--mangue); }
 .culture-promo .btn { margin-top: 12px; }

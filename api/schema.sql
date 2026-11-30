@@ -33,3 +33,66 @@ CREATE TABLE IF NOT EXISTS limites (
   compte INTEGER NOT NULL,
   cree   INTEGER NOT NULL
 );
+
+-- Tchip+ (pass du site). Aucune donnée personnelle : l'appareil n'est connu que par une empreinte salée
+-- de son identifiant anonyme ; ce que la personne donne pour payer (numéro mobile money, carte) reste chez le fournisseur.
+CREATE TABLE IF NOT EXISTS plus_commandes (
+  ref      TEXT PRIMARY KEY,                  -- référence envoyée au fournisseur de paiement
+  appareil TEXT NOT NULL,                     -- empreinte de l'appareil qui paie
+  pass     TEXT NOT NULL,                     -- id du pass (PLUS_OFFRES)
+  jours    INTEGER NOT NULL,
+  montant  INTEGER NOT NULL,
+  devise   TEXT NOT NULL,
+  statut   TEXT NOT NULL DEFAULT 'attente',   -- attente | payee | echec
+  cree     INTEGER NOT NULL,
+  payee    INTEGER,
+  code     TEXT                               -- code d'activation créé ou prolongé
+);
+CREATE INDEX IF NOT EXISTS plus_commandes_statut ON plus_commandes (statut, cree);
+
+-- Un code d'activation = un abonnement, jusqu'à sa date de fin.
+CREATE TABLE IF NOT EXISTS plus_codes (
+  code     TEXT PRIMARY KEY,                  -- TCHIP-XXXX-XXXX-XXXX
+  fin      INTEGER NOT NULL,                  -- date de fin (ms)
+  cree     INTEGER NOT NULL,
+  commande TEXT                               -- première commande
+);
+
+-- Les appareils rattachés à un code (3 au plus par code).
+CREATE TABLE IF NOT EXISTS plus_appareils (
+  appareil TEXT PRIMARY KEY,                  -- empreinte de l'identifiant anonyme de l'appareil
+  code     TEXT NOT NULL REFERENCES plus_codes(code),
+  maj      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS plus_appareils_code ON plus_appareils (code);
+
+-- Compte (facultatif) : pour retrouver son Tchip+ sur un nouveau téléphone. Aucun numéro en clair :
+-- seulement une empreinte salée ; le SMS part vers le numéro que la personne vient de taper.
+CREATE TABLE IF NOT EXISTS comptes (
+  id           TEXT PRIMARY KEY,
+  pseudo       TEXT NOT NULL,
+  telephone    TEXT NOT NULL UNIQUE,          -- empreinte salée du numéro (E.164)
+  mot_de_passe TEXT NOT NULL,                 -- pbkdf2$itérations$sel$empreinte
+  verifie      INTEGER NOT NULL DEFAULT 0,    -- 1 une fois le code SMS saisi
+  code         TEXT,                          -- code d'activation Tchip+ rattaché au compte
+  cree         INTEGER NOT NULL,
+  maj          INTEGER NOT NULL
+);
+
+-- Codes SMS en cours (un par numéro) : empreinte du code, 5 essais, 10 minutes.
+CREATE TABLE IF NOT EXISTS comptes_codes (
+  telephone TEXT PRIMARY KEY,                 -- empreinte salée du numéro
+  but       TEXT NOT NULL,                    -- inscription | motdepasse
+  code      TEXT NOT NULL,                    -- empreinte du code à 6 chiffres
+  essais    INTEGER NOT NULL DEFAULT 0,
+  expire    INTEGER NOT NULL
+);
+
+-- Sessions : seulement l'empreinte du jeton (le jeton lui-même reste dans l'app).
+CREATE TABLE IF NOT EXISTS sessions (
+  jeton  TEXT PRIMARY KEY,
+  compte TEXT NOT NULL REFERENCES comptes(id),
+  cree   INTEGER NOT NULL,
+  vu     INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_compte ON sessions (compte);

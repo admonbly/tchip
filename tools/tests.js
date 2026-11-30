@@ -268,6 +268,88 @@ test("une proposition acceptée donne un brouillon prêt à compléter", async (
   assert.strictEqual(b.credit, "Proposé par Aya (Douala)");
 });
 
+// ---------- Tchip+ (api/src/plus.js et paiement.js) ----------
+test("Tchip+ : codes d'activation uniformes, lisibles et reconnus quelle que soit la saisie", async () => {
+  const P = await import("../api/src/plus.js");
+  const code = P.nouveauCode(new Uint8Array([0, 1, 2, 3, 31, 32, 33, 63, 255, 128, 7, 8]));
+  assert.ok(P.FORMAT_CODE.test(code), code);
+  assert.ok(!/[IO01]/.test(code.slice(6)), "aucun signe ambigu");
+  assert.strictEqual(P.normaliserCode(" tchip " + code.slice(6).toLowerCase().replace(/-/g, " ")), code);
+  assert.strictEqual(P.normaliserCode(code.replace(/-/g, "")), code);
+  assert.strictEqual(P.normaliserCode("TCHIP-0000-1111-IIII"), "", "signes ambigus refusés");
+  assert.strictEqual(P.normaliserCode("TCHIP-ABCD"), "");
+  assert.throws(() => P.nouveauCode(new Uint8Array(4)));
+});
+test("Tchip+ : seules les offres bien formées sont vendues, et une commande vise un vrai pass", async () => {
+  const P = await import("../api/src/plus.js");
+  const offres = P.lireOffres(JSON.stringify([
+    { id: "mois", nom: "1 mois", jours: 30, prix: 1000, devise: "XOF" },
+    { id: "<b>", nom: "x", jours: 30, prix: 1, devise: "XOF" },
+    { id: "an", nom: "1 an", jours: 365, prix: -5, devise: "XOF" },
+    { id: "gratuit", nom: "?", jours: 9999, prix: 1, devise: "XOF" }
+  ]));
+  assert.deepStrictEqual(offres.map((o) => o.id), ["mois"]);
+  assert.deepStrictEqual(P.lireOffres("pas du json"), []);
+  assert.deepStrictEqual(P.lireOffres(undefined), []);
+  const app = "0123456789abcdef0123456789abcdef";
+  assert.ok(P.verifierCommande({ pass: "mois", appareil: app }, offres).ok);
+  assert.strictEqual(P.verifierCommande({ pass: "an", appareil: app }, offres).erreur, "pass");
+  assert.strictEqual(P.verifierCommande({ pass: "mois", appareil: "moi" }, offres).erreur, "appareil");
+});
+test("Tchip+ : un pass prolonge l'abonnement en cours, sinon part d'aujourd'hui ; le paiement doit correspondre", async () => {
+  const P = await import("../api/src/plus.js");
+  const maintenant = Date.UTC(2026, 10, 30);
+  assert.strictEqual(P.nouvelleFin(0, maintenant, 30), maintenant + 30 * P.JOUR);
+  assert.strictEqual(P.nouvelleFin(maintenant + 10 * P.JOUR, maintenant, 30), maintenant + 40 * P.JOUR, "les jours restants ne sont pas perdus");
+  assert.strictEqual(P.nouvelleFin(maintenant - 5 * P.JOUR, maintenant, 30), maintenant + 30 * P.JOUR, "un pass expiré repart d'aujourd'hui");
+  const cmd = { montant: 1000, devise: "XOF" };
+  assert.ok(P.paiementConforme(cmd, { payee: true, montant: 1000, devise: "xof" }));
+  assert.ok(!P.paiementConforme(cmd, { payee: true, montant: 100, devise: "XOF" }), "montant différent");
+  assert.ok(!P.paiementConforme(cmd, { payee: false }), "paiement refusé");
+  assert.ok(!P.paiementConforme(null, { payee: true }));
+});
+test("Tchip+ : aucun paiement simulé en ligne, aucun fournisseur à moitié branché", async () => {
+  const { fournisseur } = await import("../api/src/paiement.js");
+  assert.strictEqual(fournisseur({ PAIEMENT: "simulation" }), null, "simulation refusée hors local");
+  assert.ok(fournisseur({ PAIEMENT: "simulation", DEV: "1" }));
+  assert.strictEqual(fournisseur({ PAIEMENT: "saspay" }), null, "SasPay pas encore branché : rien à vendre");
+  assert.strictEqual(fournisseur({}), null);
+  assert.strictEqual(fournisseur({ PAIEMENT: "toString" }), null);
+});
+
+// ---------- Compte (api/src/compte.js et sms.js) ----------
+test("compte : pseudo, numéro international et mot de passe sont contrôlés", async () => {
+  const K = await import("../api/src/compte.js");
+  assert.strictEqual(K.pseudoValide("  Aya   de Yop "), "Aya de Yop");
+  assert.strictEqual(K.pseudoValide("A"), "", "trop court");
+  assert.strictEqual(K.pseudoValide("<script>"), "", "signes interdits");
+  assert.strictEqual(K.pseudoValide("Kouassi_N'Guessan-2"), "Kouassi_N'Guessan-2");
+  assert.strictEqual(K.telephoneValide("+225 07 08 09 10 11"), "+2250708091011");
+  assert.strictEqual(K.telephoneValide("00 33 6 12 34 56 78"), "+33612345678");
+  assert.strictEqual(K.telephoneValide("0612345678"), "", "sans indicatif : refusé");
+  assert.strictEqual(K.telephoneValide("+0123456789"), "");
+  assert.ok(!K.motDePasseValide("court"));
+  assert.ok(K.motDePasseValide("un bon mot de passe"));
+});
+test("compte : codes SMS à 6 chiffres, mots de passe jamais gardés en clair", async () => {
+  const K = await import("../api/src/compte.js");
+  assert.strictEqual(K.codeSms(new Uint8Array([0, 0, 0, 7])), "000007");
+  assert.ok(/^\d{6}$/.test(K.codeSms(new Uint8Array([255, 255, 255, 255]))));
+  const h = await K.hacherMotDePasse("mangue piment 225", 10000);
+  assert.ok(h.startsWith("pbkdf2$10000$") && !h.includes("mangue"), "empreinte seulement");
+  assert.notStrictEqual(h, await K.hacherMotDePasse("mangue piment 225", 10000), "sel différent à chaque fois");
+  assert.ok(await K.verifierMotDePasse("mangue piment 225", h));
+  assert.ok(!(await K.verifierMotDePasse("mangue piment 226", h)));
+  assert.ok(!(await K.verifierMotDePasse("x", "n'importe quoi")));
+});
+test("compte : aucun SMS simulé en ligne, aucun fournisseur à moitié branché", async () => {
+  const { fournisseurSms } = await import("../api/src/sms.js");
+  assert.strictEqual(fournisseurSms({ SMS: "simulation" }), null);
+  assert.ok(fournisseurSms({ SMS: "simulation", DEV: "1" }));
+  assert.strictEqual(fournisseurSms({ SMS: "africastalking" }), null);
+  assert.strictEqual(fournisseurSms({}), null);
+});
+
 test("les compteurs anti-abus voient une IPv4 entière et une IPv6 par /64", async () => {
   const { prefixeIp } = await import("../api/src/index.js");
   assert.strictEqual(prefixeIp("203.0.113.9"), "203.0.113.9");

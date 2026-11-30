@@ -30,9 +30,11 @@
     GA: { c: ["#009E60", "#FCD116", "#3A75C4"] }
   };
   var TENUE_TCHIP = { c: ["#FF4D2E", "#FFC233", "#19B38A"], motif: "wax" };
-  // region : celle de TCHIP_PAYS (en français), pour choisir le motif du foulard.
-  function tenue(code, region) {
-    if (!code || !Object.prototype.hasOwnProperty.call(TENUES, code)) return TENUE_TCHIP; // pays arrivé en ligne : tenue Tchip
+  // Abonné Tchip+ : sa tenue de tous les jours devient dorée, avec une couronne.
+  var TENUE_PLUS = { c: ["#FFD54A", "#F5B700", "#FFD54A"], motif: "wax", chapeau: "couronne" };
+  // region : celle de TCHIP_PAYS (en français), pour choisir le motif du foulard ; plus : Tchip+ actif.
+  function tenue(code, region, plus) {
+    if (!code || !Object.prototype.hasOwnProperty.call(TENUES, code)) return plus ? TENUE_PLUS : TENUE_TCHIP; // pays arrivé en ligne : tenue Tchip
     var x = TENUES[code];
     return { c: x.c, chapeau: x.chapeau, motif: x.motif || (/^Afrique (de l'Ouest|centrale)/.test(region || "") ? "wax" : "rayures") };
   }
@@ -108,6 +110,11 @@
       '<circle cx="88" cy="79" r="5" fill="' + c[0] + '" stroke="' + E + '" stroke-width="2.2"/>';
   }
   function chapeau(tn) {
+    if (tn.chapeau === "couronne") {
+      return '<path d="M43 21L45 6L53 13L60 2L67 13L75 6L77 21Q60 25 43 21Z" fill="#FFC233" stroke="' + E + '" stroke-width="2.4" stroke-linejoin="round"/>' +
+        '<circle cx="60" cy="16" r="2.6" fill="#FF4D2E" stroke="' + E + '" stroke-width="1.4"/>' +
+        '<circle cx="50" cy="17" r="1.8" fill="#19B38A"/><circle cx="70" cy="17" r="1.8" fill="#19B38A"/>';
+    }
     if (tn.chapeau === "beret") return '<path d="M38 22Q40 10 60 10Q82 10 86 20Q74 26 58 25Q44 25 38 22Z" fill="' + E + '"/>' + trait("M60 10L61 5", E, 3);
     if (tn.chapeau === "tuque") {
       return '<path d="M35 18Q36 2 60 2Q84 2 85 18Z" fill="' + tn.c[0] + '" stroke="' + E + '" stroke-width="2.6" stroke-linejoin="round"/>' +
@@ -143,7 +150,7 @@
       chapeau(tn) + extra;
   }
 
-  var api = { dessin: dessin, tenue: tenue, TENUES: TENUES, HUMEURS: Object.keys(POSES) };
+  var api = { dessin: dessin, tenue: tenue, TENUES: TENUES, TENUE_PLUS: TENUE_PLUS, HUMEURS: Object.keys(POSES) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else racine.TCHIP_MOMO = api;
 })(this);

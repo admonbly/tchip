@@ -29,4 +29,13 @@ ORIGINES = "https://tchip.app,capacitor://localhost,https://localhost"
 ACCESS_EQUIPE = "A_REMPLIR"   # ex. https://tchip.cloudflareaccess.com
 ACCESS_AUD = "A_REMPLIR"
 
+# Tchip+ et compte : fermés tant que ces réglages ne sont pas remplis (aucun pass affiché, aucun SMS envoyé).
+# PAIEMENT = "saspay"            # fournisseur de paiement (src/paiement.js), une fois branché et testé
+# PLUS_OFFRES = '[{"id":"mois","nom":"1 mois","jours":30,"prix":1000,"devise":"XOF"}]'   # prix à décider
+# RETOUR_URL = "https://tchip.app/?plus=retour"
+# SMS = "africastalking"         # fournisseur de SMS (src/sms.js), une fois branché et testé
+# SMS_MAX_JOUR = "300"           # plafond de SMS par jour, tous comptes confondus (coût et abus)
+# PBKDF2_ITERATIONS = "100000"   # coût du hachage des mots de passe (voir api/README.md : offre Workers payante)
+
 # Secrets (jamais dans ce fichier) : npx wrangler secret put TURNSTILE_SECRET  et  npx wrangler secret put SEL
+# Plus tard : SASPAY_SECRET (vérifier les notifications de paiement), SMS_CLE (envoyer les SMS).
