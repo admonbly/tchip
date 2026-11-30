@@ -15,6 +15,7 @@
   // ---------- Réglages ----------
   var ADRESSE_PARTAGE = "tchip.app";               // domaine affiché dans les partages et les invitations
   var LIEN_JEU = "https://" + ADRESSE_PARTAGE + "/";
+  var ADRESSE_CONTACT = "contact@tchip.app";      // redirigée par Cloudflare Email Routing (voir DEPLOIEMENT.md)
   var API_PROPOSITIONS = "https://api.tchip.app/propositions"; // le Worker de api/ : propositions des joueurs, non publiques
   var TURNSTILE_CLE = "0x4AAAAAAFokpn7_fpWGAq5P";   // clé publique Turnstile (Cloudflare › Turnstile › tchip)
   var SENS_MAX = 3;                                 // sens proposés au maximum pour une expression
@@ -1855,10 +1856,26 @@
       '<dl class="infos">' +
       '<div><dt>' + t("Version") + '</dt><dd>' + esc(VERSION_APP) + '</dd></div>' +
       '<div><dt>' + t("Contenu") + '</dt><dd>' + t("{n} expressions, {p} pays", { n: EXPR.length, p: Object.keys(PAYS).length }) + '</dd></div>' +
+      // l'adresse en clair : sans messagerie configurée (fréquent sur Android et sur ordinateur), le lien ne ferait rien
+      '<div class="infos-large"><dt>' + t("Contact") + '</dt><dd class="contact"><span id="adresse-contact">' + ADRESSE_CONTACT + '</span>' +
+      '<button class="btn-mini" data-act="copier-contact">' + t("Copier") + '</button></dd></div>' +
       '</dl>' +
       '<h3 class="groupe-titre">' + t("Crédits") + '</h3><ul class="credits">' + credits.map(function (c) { return '<li>' + c + '</li>'; }).join("") + '</ul>' +
       '<div class="actions"><button class="btn secondaire" data-act="inviter">' + ICONES.inviter + t("Inviter des amis") + '</button>' +
-      '<a class="btn secondaire" href="mailto:contact@tchip.app">' + t("Signaler un problème") + '</a></div>', "a-propos");
+      '<a class="btn secondaire" href="mailto:' + ADRESSE_CONTACT + '">' + t("Signaler un problème") + '</a></div>', "a-propos");
+  }
+  // Copie l'adresse ; si le téléphone refuse, on la sélectionne pour une copie à la main.
+  function copierContact() {
+    function selectionner() {
+      var el = document.getElementById("adresse-contact");
+      if (!el || !window.getSelection) return;
+      var r = document.createRange(); r.selectNodeContents(el);
+      var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      toast(t("Adresse sélectionnée : copie-la à la main"));
+    }
+    try {
+      navigator.clipboard.writeText(ADRESSE_CONTACT).then(function () { toast(t("Adresse copiée !")); }, selectionner);
+    } catch (e) { selectionner(); }
   }
   function feuilleConfidentialite() {
     feuille(enteteFeuille(t("Confidentialité"), true) + '<div class="texte-legal">' + t("Chargement…") + '</div>', "confidentialite");
@@ -2046,6 +2063,7 @@
       case "archives": return feuilleArchives();
       case "fermer": return fermerFeuille(true);
       case "copier-partage": return copierSecours();
+      case "copier-contact": return copierContact();
       case "devine-pays": return feuilleDevinePays();
       case "demander-pays": fermerFeuille(); return demanderPays();
       case "passer-pays": ecrire("tchip:pays-demande", true); return fermerFeuille(true);

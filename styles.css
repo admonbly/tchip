@@ -414,6 +414,11 @@ button {
 .infos div { padding: 10px 12px; background: var(--surface); border: var(--bord); border-radius: var(--r-md); }
 .infos dt { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--encre-douce); }
 .infos dd { margin: 0; font-weight: 700; }
+.infos .infos-large { grid-column: 1 / -1; }
+.infos .contact { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.infos .contact span { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
+.btn-mini { font: inherit; font-size: 13px; font-weight: 800; color: var(--encre); background: var(--sable); border: 1.5px solid var(--encre); border-radius: var(--r-pill); padding: 4px 12px; cursor: pointer; }
+.btn-mini:active { transform: translateY(1px); }
 .credits { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; color: var(--encre-douce); }
 .version { font-size: 13px; text-align: center; }
 .texte-legal { display: grid; gap: 10px; font-size: 15px; }
