@@ -307,6 +307,19 @@ test("l'admin n'ouvre qu'avec un vrai jeton Cloudflare Access (signature, audien
   } finally { globalThis.fetch = fetchAvant; }
 });
 
+// ---------- Momo (momo.js) ----------
+test("Momo se dessine dans chaque humeur et chaque tenue, sans trou", () => {
+  const M = require("../momo.js");
+  Object.keys(pays).forEach((c) => assert.ok(M.TENUES[c], "pas de tenue pour " + c + " (à ajouter dans momo.js)"));
+  [null].concat(Object.keys(pays)).forEach((c) => M.HUMEURS.forEach((h, i) => {
+    const s = M.dessin(h, M.tenue(c, c && pays[c].region), i);
+    assert.ok(!/undefined|NaN/.test(s), h + " " + c + " : dessin incomplet");
+    assert.ok(s.includes('class="yeux"') || h === "dodo", h + " : pas d'yeux");
+  }));
+  assert.strictEqual(M.tenue("CI", "Afrique de l'Ouest").motif, "wax");
+  assert.strictEqual(M.tenue("XX").motif, "wax", "un pays inconnu porte la tenue Tchip");
+});
+
 // ---------- Sons (sons.js), sur un faux moteur audio ----------
 test("la voix de Momo babille selon son humeur, et se tait sans bruitages", () => {
   let notes = 0, erreur = null;

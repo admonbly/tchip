@@ -234,7 +234,8 @@ button {
 .stats-gels { text-align: center; color: var(--encre-douce); font-size: 14px; margin: 12px 0 4px; }
 .geo-opt.bon { background: var(--menthe); border-color: var(--encre-fixe); }
 .chez-toi { display: inline-block; margin-top: 7px; font-size: 11px; font-weight: 700; background: var(--mangue); color: var(--encre-fixe); border: 1.5px solid var(--encre-fixe); border-radius: var(--r-pill); padding: 2px 9px; }
-.momo-presente { text-align: center; font-weight: 600; color: var(--encre-douce); margin: 4px 0 14px; }
+.momo-presente { display: flex; align-items: center; justify-content: center; gap: 10px; text-align: left; font-weight: 600; color: var(--encre-douce); margin: 4px 0 14px; }
+.momo-presente .mascotte { position: static; width: 56px; height: 56px; flex: none; transform: none; }
 .momo-salut { position: fixed; top: 88px; left: 50%; z-index: 90; display: flex; align-items: center; gap: 14px;
   width: max-content; max-width: min(400px, calc(100% - 32px)); /* sinon, centrée à 50 %, elle se tasse sur une demi-largeur */
   background: var(--surface); border: var(--bord); border-radius: var(--r-md); padding: 14px 58px 14px 18px; /* à droite : la place de Momo, posé sur le coin */

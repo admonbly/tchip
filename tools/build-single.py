@@ -12,11 +12,12 @@ data += "\n" + (racine / "langues.js").read_text(encoding="utf-8")
 verif = (racine / "verification.js").read_text(encoding="utf-8")
 verif += "\n" + (racine / "apprentissage.js").read_text(encoding="utf-8")
 verif += "\n" + (racine / "sons.js").read_text(encoding="utf-8")
+verif += "\n" + (racine / "momo.js").read_text(encoding="utf-8")
 app = (racine / "app.js").read_text(encoding="utf-8")
 ico = base64.b64encode((racine / "assets/favicon-32.png").read_bytes()).decode()
 fonts = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;500;600;700;800&display=swap">'
 tete = ('<title>Tchip</title>\n'
-        '<meta name="description" content="Tchip — Tu parles d\'où ? Chaque jour, une expression de la francophonie à deviner.">\n'
+        '<meta name="description" content="Tchip — T\'es d\'où ? Chaque jour, une expression de la francophonie à deviner.">\n'
         '<meta name="theme-color" content="#FF4D2E">\n'
         '<meta name="color-scheme" content="light dark">\n'
         '<meta name="format-detection" content="telephone=no">\n'

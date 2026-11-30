@@ -7,14 +7,14 @@ var VERSION = "dev"; // remplacé au build par « version-empreinte »
 var CACHE = "tchip-" + VERSION;
 var DELAI_RESEAU = 4000;
 var COQUILLE = [
-  "./", "index.html", "app.js", "verification.js", "apprentissage.js", "sons.js", "langues.js", "styles.css",
+  "./", "index.html", "app.js", "verification.js", "apprentissage.js", "sons.js", "momo.js", "langues.js", "styles.css",
   "data/expressions.js", "data/candidats.js", "data/culture.js", "data/expressions-en.js",
   "manifest.webmanifest", "confidentialite.html", "confidentialite-en.html",
   "assets/fonts/polices.css",
   "assets/fonts/bricolage-grotesque-latin-opsz-normal.woff2",
   "assets/fonts/figtree-latin-wght-normal.woff2",
   "assets/fonts/figtree-latin-wght-italic.woff2",
-  "assets/favicon-32.png", "assets/favicon-180.png", "assets/app-icon.svg"
+  "assets/favicon-32.png", "assets/favicon-180.png", "assets/favicon.svg", "assets/app-icon.svg"
 ];
 
 self.addEventListener("install", function (ev) {
