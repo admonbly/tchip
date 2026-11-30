@@ -11,6 +11,8 @@
   // ne doit jamais pouvoir faire charger un fichier ailleurs (fuite d'adresse IP, pistage).
   var CODE_PAYS = /^[A-Z]{2}$/;
   var FICHIER_AUDIO = /^audio\/[a-z]{2}\/[a-z0-9]+(-[a-z0-9]+)*\.(m4a|mp3)$/;
+  // Les moments où Momo peut reprendre une expression comme réplique (champ « momo »).
+  var MOMENTS_MOMO = ["salut", "bienvenue", "bravo", "courage", "doucement", "merci"];
   function possede(obj, cle) { return !!obj && Object.prototype.hasOwnProperty.call(obj, cle); }
 
   // themes est facultatif (anciennes versions du contenu) ; s'il est fourni, chaque expression doit en avoir un valide.
@@ -42,6 +44,8 @@
         pbs.push(num + " : « aussi » doit lister d'autres codes de TCHIP_PAYS.");
       }
       if (e.prononciation !== undefined && !texte(e.prononciation)) pbs.push(num + " : prononciation vide.");
+      if (e.momo !== undefined && MOMENTS_MOMO.indexOf(e.momo) === -1) pbs.push(num + " : « momo » doit être l'un de : " + MOMENTS_MOMO.join(", ") + ".");
+      if (e.momo !== undefined && e.candidat) pbs.push(num + " : un candidat pas encore relu ne peut pas servir de réplique à Momo.");
       if (e.synonymes !== undefined && (!Array.isArray(e.synonymes) || !e.synonymes.length || !e.synonymes.every(texte))) {
         pbs.push(num + " : « synonymes » doit lister au moins une autre façon de le dire (du texte).");
       }
@@ -129,6 +133,7 @@
     return pbs;
   }
   verifier.culture = verifierCulture;
+  verifier.MOMENTS_MOMO = MOMENTS_MOMO;
 
   if (typeof module !== "undefined" && module.exports) module.exports = verifier;
   else racine.TCHIP_VERIFIER = verifier;

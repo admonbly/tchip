@@ -47,6 +47,15 @@ test("un thème inconnu est refusé", () => {
   const e = copie(expressions); e[0].theme = "inconnu";
   assert.ok(verifier(e, pays, themes).some((p) => p.includes("thème inconnu")));
 });
+test("les répliques de Momo viennent d'expressions relues, à un moment connu", () => {
+  const marquees = expressions.filter((x) => x.momo);
+  assert.ok(marquees.length >= 6, "Momo a des répliques locales");
+  ["salut", "courage", "doucement", "merci"].forEach((m) => assert.ok(marquees.some((x) => x.momo === m), "aucune réplique « " + m + " »"));
+  const e = copie(expressions); e[0].momo = "insulte";
+  assert.ok(verifier(e, pays, themes).some((p) => p.includes("« momo »")));
+  const c = copie(expressions); c[0].momo = "salut"; c[0].candidat = true;
+  assert.ok(verifier(c, pays, themes).some((p) => p.includes("pas encore relu")));
+});
 test("une voix ne peut pas venir d'un autre site", () => {
   const e = copie(expressions);
   e[0].audio = { fichier: "https://pisteur.example/son.mp3", voix: "X" };

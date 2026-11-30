@@ -237,10 +237,15 @@ button {
 .momo-presente { text-align: center; font-weight: 600; color: var(--encre-douce); margin: 4px 0 14px; }
 .momo-salut { position: fixed; top: 88px; left: 50%; z-index: 90; display: flex; align-items: center; gap: 14px;
   max-width: min(400px, calc(100% - 32px));
-  background: var(--surface); border: var(--bord); border-radius: var(--r-md); padding: 14px 24px 14px 16px;
+  background: var(--surface); border: var(--bord); border-radius: var(--r-md); padding: 14px 58px 14px 18px; /* à droite : la place de Momo, posé sur le coin */
   box-shadow: var(--pop-haut); font-weight: 800; font-size: 17px; color: var(--encre); transform: translateX(-50%);
   animation: momo-pop .5s cubic-bezier(.2, .9, .35, 1.3); }
 .momo-salut .mascotte { width: 64px; height: 64px; flex: none; }
+/* seconde ligne : le pays et le sens d'une réplique locale */
+.momo-salut small, .momo-merci small { display: block; margin-top: 3px; font-size: 13px; font-weight: 600; color: var(--encre-douce); }
+.momo-salut .drapeau-img, .momo-merci .drapeau-img { vertical-align: -2px; }
+.momo-merci { display: flex; align-items: center; gap: 12px; margin: 4px 0 14px; font-weight: 800; font-size: 17px; }
+.momo-merci .mascotte { position: static; width: 52px; height: 52px; flex: none; transform: none; }
 .momo-salut.partir { animation: momo-fade .4s forwards; }
 @keyframes momo-pop { 0% { opacity: 0; transform: translate(-50%, -22px) scale(.6); } 60% { opacity: 1; transform: translate(-50%, 6px) scale(1.04); } 100% { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 @keyframes momo-fade { to { opacity: 0; transform: translate(-50%, -16px); } }

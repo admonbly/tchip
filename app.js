@@ -482,6 +482,14 @@
     if (humeur === "joie") {
       visage = '<path class="yeux" d="M38 46q7-9 14 0M66 46q7-9 14 0" fill="none" stroke="#FFF3DF" stroke-width="6" stroke-linecap="round"/>' +
                '<path d="M42 62q17 16 34 0" fill="none" stroke="#FFF3DF" stroke-width="7" stroke-linecap="round"/>';
+    } else if (humeur === "triste") {
+      visage = '<circle cx="45" cy="46" r="5" fill="#FFF3DF"/><circle cx="73" cy="46" r="5" fill="#FFF3DF"/>' +
+               '<path d="M38 36l12 4M80 36l-12 4" stroke="#FFF3DF" stroke-width="5" stroke-linecap="round"/>' +
+               '<path d="M45 72q14-11 28 0" fill="none" stroke="#FFF3DF" stroke-width="7" stroke-linecap="round"/>' +
+               '<path d="M81 53q5 8 0 11q-5-3 0-11z" fill="#8FD3FF"/>';
+    } else if (humeur === "dodo") {
+      visage = '<path d="M38 45q7 7 14 0M66 45q7 7 14 0" fill="none" stroke="#FFF3DF" stroke-width="6" stroke-linecap="round"/>' +
+               '<ellipse cx="59" cy="67" rx="6" ry="5" fill="#FFF3DF"/>';
     } else {
       visage = '<path d="M40 43h12M66 41l12 3" stroke="#FFF3DF" stroke-width="6" stroke-linecap="round"/>' +
                '<path d="M42 66c9-8 23-10 34-4" fill="none" stroke="#FFF3DF" stroke-width="7" stroke-linecap="round"/>' +
@@ -489,21 +497,96 @@
     }
     var ondes = humeur === "joie"
       ? '<path class="ondes" d="M100 30l6-8M106 50h10M100 70l6 8" stroke="#FFC233" stroke-width="5.5" stroke-linecap="round"/>'
+      : humeur === "dodo"
+      ? '<path class="ondes" d="M96 34h10l-10 11h10M106 14h7l-7 8h7" fill="none" stroke="#FFC233" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
       : '<path class="ondes" d="M100 42l8-7M103 57h11M100 72l8 7" stroke="#FFC233" stroke-width="5.5" stroke-linecap="round"/>';
     return '<svg class="mascotte"' + (id === false ? '' : ' id="mascotte"') + ' viewBox="0 0 120 120" role="img" aria-label="Momo"><g transform="translate(2 6) scale(.86)">' + bulle + visage + '</g>' + ondes + '</svg>';
   }
-  // Momo, la mascotte : une petite phrase quand on le touche.
+  // ---------- Momo, la mascotte ----------
+  // Il réagit à ce qui se passe (retour, série, partie parfaite ou ratée) et parle parfois « à la façon du pays » :
+  // ses répliques locales sont des expressions déjà relues, marquées momo: "<moment>" dans data/expressions.js.
+  // Aucun texte inventé : l'authenticité reste celle de la base.
+  function hasard(liste) { return liste[Math.floor(Math.random() * liste.length)]; }
   var MOMO_LIGNES = ["Coucou, moi c'est Momo ! 🫧", "Tchip !", "On parle d'où aujourd'hui ? 🌍", "À toi de jouer !"];
-  function momoDit() { toast(t(MOMO_LIGNES[Math.floor(Math.random() * MOMO_LIGNES.length)])); }
-  // Petit salut de Momo à l'ouverture (au retour seulement) : un pop rapide qui disparaît tout seul.
-  var MOMO_SALUTS = ["Bienvenue ! 🫧", "Content de te revoir !", "Prêt pour le tchip du jour ?", "Salut, c'est Momo !"];
-  function momoBonjour() {
-    if (document.getElementById("feuille") || document.querySelector(".momo-salut")) return;
+  // Touché, il dit un mot ; une fois sur trois, un salut d'un pays de la francophonie.
+  function momoDit() {
+    var r = Math.random() < 0.34 && repliquePays("salut", [monPays()]);
+    if (r) { var x = texteReplique(r); toast(x.brut); return; }
+    toast(t(hasard(MOMO_LIGNES)));
+  }
+  // Une réplique du pays pour ce moment : de préférence d'un des pays donnés (le pays du jour, celui du joueur),
+  // sinon de n'importe quel pays. Jamais l'expression du jour tant qu'elle n'est pas jouée (pas de spoiler).
+  function repliquePays(moment, preferes) {
+    var dispo = EXPR.filter(function (e) { return e.momo === moment && !e.candidat && !cacheeAujourdhui(e); });
+    if (!dispo.length) return null;
+    for (var i = 0; i < preferes.length; i++) {
+      var m = dispo.filter(function (e) { return e.pays === preferes[i]; });
+      if (m.length) return hasard(m);
+    }
+    return hasard(dispo);
+  }
+  // « Yako ! » 🇨🇮 — Côte d'Ivoire : Courage, désolé pour toi
+  function texteReplique(e) {
+    var nom = paysInfo(e.pays).nom;
+    return {
+      texte: "«&nbsp;" + esc(e.expression) + "&nbsp;» " + drapeau(e.pays),
+      detail: esc(nom) + " : " + esc(e.sens),
+      brut: "« " + e.expression + " » " + nom + " : " + e.sens
+    };
+  }
+  // Une bulle de Momo en haut de l'écran, qui s'efface toute seule. Jamais par-dessus une feuille ouverte.
+  var momoMinuteur = null;
+  function momoBulle(humeur, texte, detail) {
+    if (document.getElementById("feuille")) return false;
+    var ancienne = document.querySelector(".momo-salut");
+    if (ancienne) ancienne.remove();
+    clearTimeout(momoMinuteur);
     var el = document.createElement("div");
     el.className = "momo-salut"; el.setAttribute("role", "status");
-    el.innerHTML = mascotte("joie", false) + '<span>' + t(MOMO_SALUTS[Math.floor(Math.random() * MOMO_SALUTS.length)]) + '</span>';
+    el.innerHTML = mascotte(humeur, false) + '<span>' + texte + (detail ? '<small>' + detail + '</small>' : '') + '</span>';
     document.body.appendChild(el);
-    setTimeout(function () { el.classList.add("partir"); setTimeout(function () { el.remove(); }, 400); }, 2600);
+    momoMinuteur = setTimeout(function () {
+      el.classList.add("partir"); setTimeout(function () { el.remove(); }, 400);
+    }, detail ? 3600 : 2600);
+    return true;
+  }
+  function momoReplique(humeur, e) { var x = texteReplique(e); return momoBulle(humeur, x.texte, x.detail); }
+
+  // À l'ouverture (au retour seulement) : il remarque une absence, une partie tardive, sinon il salue.
+  var MOMO_SALUTS = ["Bienvenue ! 🫧", "Content de te revoir !", "Prêt pour le tchip du jour ?", "Salut, c'est Momo !"];
+  function momoBonjour() {
+    if (document.querySelector(".momo-salut")) return;
+    var s = stats(), heure = new Date().getHours(), r;
+    if (s.joues && jourReel - s.dernier >= 3) {
+      r = Math.random() < 0.5 && repliquePays("bienvenue", [monPays()]);
+      return r ? momoReplique("joie", r) : momoBulle("joie", t("Te revoilà ! Tu m'as manqué 👀"));
+    }
+    if (heure >= 23 || heure < 5) return momoBulle("dodo", t("Encore debout ? Un petit tchip et au lit 😴"));
+    r = Math.random() < 0.4 && repliquePays("salut", [monPays()]);
+    return r ? momoReplique("joie", r) : momoBulle("joie", t(hasard(MOMO_SALUTS)));
+  }
+
+  // Après le tchip du jour : un palier de série, une partie parfaite, ratée ou rattrapée.
+  var PALIERS_SERIE = [3, 7, 14, 30, 50, 100, 200, 365];
+  function momoApresPartie() {
+    if (jourAffiche !== jourReel) return; // les archives ne font pas réagir Momo
+    var sc = score(etat, P.e), st = stats(), preferes = [P.e.pays, monPays()], r;
+    if (st.dernier === jourReel && PALIERS_SERIE.indexOf(st.serie) !== -1) {
+      return momoBulle("joie", t("{n} jours de suite ! Je suis fier de toi 🔥", { n: st.serie }));
+    }
+    if (sc === 4) {
+      r = Math.random() < 0.5 && repliquePays("bravo", preferes);
+      return r ? momoReplique("joie", r) : momoBulle("joie", t("Quatre sur quatre, tu m'impressionnes ! 🌶️"));
+    }
+    if (sc === 0) {
+      r = repliquePays("courage", preferes);
+      return r ? momoReplique("triste", r) : momoBulle("triste", t("Courage ! Même Momo se trompe parfois 🫧"));
+    }
+    // sens trouvé au 2e essai : petit à petit, ça rentre
+    if (etat.sensOk && etat.erreurs.length && Math.random() < 0.5) {
+      r = repliquePays("doucement", preferes);
+      if (r) momoReplique("joie", r);
+    }
   }
 
   function motif() {
@@ -844,7 +927,10 @@
     signal("Partie.finie", { score: score(etat, P.e), jour: jourAffiche, archive: jourAffiche !== jourReel });
     feterSerie = jourAffiche === jourReel;
     var s = score(etat, P.e);
-    setTimeout(function () { entree = "place"; rendre(); if (s >= 3) son("fanfare"); }, 1100);
+    setTimeout(function () {
+      entree = "place"; rendre(); if (s >= 3) son("fanfare");
+      setTimeout(momoApresPartie, 700); // une fois le résultat affiché
+    }, 1100);
   }
 
   var partageEnCours = false; // un seul partage à la fois : les double-taps n'empilent pas d'appels
@@ -1562,9 +1648,12 @@
       if (rep.statut === 201) {
         signal("Proposition.envoyee", { pays: brouillon.pays });
         var exp = brouillon.expression.trim();
+        // Momo dit merci « à la façon » du pays proposé (ou du joueur), avec une expression relue
+        var merci = repliquePays("merci", [brouillon.pays, monPays()]), mx = merci && texteReplique(merci);
         brouillon = brouillonVide(); ecrire("tchip:brouillon", brouillon);
         son("fanfare");
         return feuille('<header><h2>' + t("Merci, c'est envoyé !") + '</h2>' + boutonFermer() + '</header>' +
+          (mx ? '<p class="momo-merci">' + mascotte("joie", false) + '<span>' + mx.texte + '<small>' + mx.detail + '</small></span></p>' : '') +
           '<p>' + t("« {exp} » est bien arrivée chez l'équipe Tchip. On la fait relire par des gens du pays avant de la mettre en jeu.", { exp: esc(exp) }) + '</p>' +
           '<button class="btn" data-act="fermer">' + t("Retour au jeu") + '</button>' +
           '<button class="btn secondaire" data-act="nouvelle-proposition">' + t("Proposer une autre expression") + '</button>', "proposition-envoyee");
