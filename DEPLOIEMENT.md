@@ -50,14 +50,14 @@ Il faut un **Mac avec Xcode** (ou un service de build dans le cloud).
 3. Tester sur un vrai iPhone : partie complète, rappel (Réglages › Rappel quotidien), partage, mode avion.
 4. *Product* › *Archive* › *Distribute App* › *App Store Connect*.
 5. Dans [App Store Connect](https://appstoreconnect.apple.com) :
-   - **Nom** : `Tchip – Tu parles d'où ?` (30 caractères max) · **Sous-titre** : par ex. `L'expression du jour à deviner`
+   - **Nom** : `Tchip – T'es d'où ?` (30 caractères max) · **Sous-titre** : par ex. `L'expression du jour à deviner`
    - **Catégorie** : Jeux › Mots (secondaire : Éducation)
    - **URL de confidentialité** : celle de GitHub Pages ci-dessus
    - **Captures d'écran** : iPhone 6,9 pouces (1320 × 2868) obligatoires. L'app tourne aussi sur iPad : il faut alors des captures iPad 13 pouces (2064 × 2752).
      Pour éviter ça, passer l'app en iPhone seul : Xcode › cible *App* › *Supported Destinations* › retirer iPad.
    - **Classification par âge** : répondre au questionnaire honnêtement (quelques expressions évoquent l'argent, une maîtresse, un pot-de-vin : c'est léger).
    - **Confidentialité de l'app** (« étiquettes ») : *Contenu utilisateur › Autre contenu utilisateur* (les propositions d'expressions), **non lié à l'identité**, **pas de suivi**, finalité : *Fonctionnalités de l'app*. C'est tout, tant que les statistiques sont désactivées (voir § 6).
-   - **Langues de la fiche** : ajouter l'anglais (*App Store Connect › Informations sur l'app › Localisations*) avec son nom, sous-titre, description et captures en anglais, par ex. `Tchip – Where do you speak from?` · `Guess the expression of the day`.
+   - **Langues de la fiche** : ajouter l'anglais (*App Store Connect › Informations sur l'app › Localisations*) avec son nom, sous-titre, description et captures en anglais, par ex. `Tchip – Where are you from?` · `Guess the expression of the day`.
    - **Notes pour la revue** (en anglais), à coller :
      > Tchip is a daily word game about expressions from the French-speaking world: guess what an expression means, then where it comes from. Available in French and English (Settings › Language). No account, no ads, no tracking. Native features: optional daily local reminder, haptic feedback, native share sheet (score sharing and friend invites, no contacts access), music and sound effects generated on device, full offline play. Player progress stays on the device.
 

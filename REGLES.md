@@ -37,7 +37,7 @@ Tchip #12 · 3/4
 💬 🟥🟩
 🌍 ✅
 🔥 Série : 5 jours
-Tu parles d'où ? tchip.app
+T'es d'où ? tchip.app
 ```
 
 - 🟥 un essai raté, 🟩 le sens trouvé

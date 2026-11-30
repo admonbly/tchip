@@ -1,6 +1,6 @@
 # Tchip
 
-**Tu parles d'où ?** Chaque jour, une expression de la francophonie à deviner : ce qu'elle veut dire, puis d'où elle vient. La même pour tout le monde, de Dakar à Montréal, avec un score à partager sans spoiler.
+**T'es d'où ?** Chaque jour, une expression de la francophonie à deviner : ce qu'elle veut dire, puis d'où elle vient. La même pour tout le monde, de Dakar à Montréal, avec un score à partager sans spoiler.
 
 Et quand on veut : **Voyager** pour apprendre les mots d'un pays avant d'y partir (séries sans limite, lexique par thème, prononciation), et le **Carnet** pour remplir son passeport, découvrir son accent et réviser au bon moment. 314 expressions de 22 pays.
 

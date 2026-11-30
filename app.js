@@ -477,38 +477,147 @@
 
   var WORDMARK = '<svg class="wordmark" viewBox="-8 0 232 100" role="img" aria-label="Tchip"><g class="ink" fill="none" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"><path d="M14 12V54q0 16 16 16"/><path d="M2 32H28"/><path d="M74 36A20 20 0 1 0 74 64"/><path d="M94 10V70M94 48A16 16 0 0 1 126 48V70"/><path d="M146 36V70"/><path d="M168 36V92"/><circle cx="186" cy="52" r="17"/></g><path d="M146 1c6.6 0 11 4.2 11 9.4s-4.4 9.4-11 9.4c-1.4 0-2.7-.2-3.9-.6L136 22l1.4-4.6c-1.6-1.8-2.4-4.2-2.4-7C135 5.2 139.4 1 146 1z" fill="var(--piment)"/></svg>';
 
-  function mascotte(humeur, id) {
-    var bulle = '<path class="bulle" d="M60 12c27.6 0 48 18.8 48 44s-20.4 44-48 44c-6.2 0-12-.9-17.4-2.7L20 108l5.6-20.4C16.9 79.6 12 68.5 12 56 12 30.8 32.4 12 60 12z" style="fill:var(--indigo)" stroke="var(--encre)" stroke-width="3"/>';
-    var visage;
+  // ---------- Momo, dessiné ----------
+  // Un petit personnage en forme de bulle de parole (le « tchip » du logo) : grands yeux, sourcils, bouche,
+  // bras, pieds, et une tenue aux couleurs d'un pays. Tout en SVG : net à toutes les tailles, léger, animable.
+  // humeur : joie | neutre | triste | dodo ; pays : code de TCHIP_PAYS pour la tenue (sinon, la tenue Tchip).
+  var MOMO = { encre: "#1D1B4F", corps: "#4B47B8", ombre: "#2E2B80", oeil: "#FFFDF7", joue: "#FF7A5C", larme: "#8FD3FF" };
+  // Foulard aux couleurs du drapeau. Motif : pois « wax » en Afrique de l'Ouest et centrale, « madras » aux Antilles,
+  // rayures ailleurs. Quelques pays ont aussi un couvre-chef connu chez eux.
+  // À FAIRE VALIDER par des gens du pays, comme le reste du contenu (l'authenticité avant tout, jamais de caricature).
+  var TENUES = {
+    CI: { c: ["#F77F00", "#FFFFFF", "#009E60"] }, CM: { c: ["#007A5E", "#CE1126", "#FCD116"] },
+    SN: { c: ["#00853F", "#FDEF42", "#E31B23"] }, CD: { c: ["#007FFF", "#F7D618", "#CE1021"] },
+    BE: { c: ["#2D2926", "#FDDA24", "#EF3340"] }, CH: { c: ["#DA291C", "#FFFFFF", "#DA291C"] },
+    FR: { c: ["#0055A4", "#FFFFFF", "#EF4135"], chapeau: "beret" }, QC: { c: ["#003DA5", "#FFFFFF", "#003DA5"], chapeau: "tuque" },
+    DZ: { c: ["#006233", "#FFFFFF", "#D21034"] }, RE: { c: ["#0055A4", "#FFD23F", "#CE1126"] },
+    BF: { c: ["#EF2B2D", "#FCD116", "#009E49"] }, HT: { c: ["#00209F", "#D21034"] },
+    CG: { c: ["#009543", "#FBDE4A", "#DC241F"] }, BJ: { c: ["#008751", "#FCD116", "#E8112D"] },
+    GP: { c: ["#F2B705", "#E4572E", "#2E8B57"], motif: "madras" }, MQ: { c: ["#E4572E", "#F2B705", "#2E8B57"], motif: "madras" },
+    TG: { c: ["#006A4E", "#FFCE00", "#D21034"] }, ML: { c: ["#14B53A", "#FCD116", "#CE1126"] },
+    TD: { c: ["#002664", "#FECB00", "#C60C30"] }, MA: { c: ["#C1272D", "#006233"], chapeau: "fez" },
+    TN: { c: ["#E70013", "#FFFFFF"], chapeau: "chechia" }, MG: { c: ["#FFFFFF", "#FC3D32", "#007E3A"] },
+    GA: { c: ["#009E60", "#FCD116", "#3A75C4"] }
+  };
+  var TENUE_TCHIP = { c: ["#FF4D2E", "#FFC233", "#19B38A"], motif: "wax" };
+  function tenueDe(code) {
+    if (!code || !Object.prototype.hasOwnProperty.call(TENUES, code)) return TENUE_TCHIP; // pays arrivé en ligne : tenue Tchip
+    var x = TENUES[code], region = (BASE.pays[code] || {}).region || "";
+    return { c: x.c, chapeau: x.chapeau, motif: x.motif || (/^Afrique (de l'Ouest|centrale)/.test(region) ? "wax" : "rayures") };
+  }
+
+  var CORPS_MOMO = "M60 15C84 15 100 31 100 52C100 73 84 89 60 89C54 89 48.5 88 43.5 86.2L19 97L28 79.5C22.5 72.5 20 63 20 52C20 31 36 15 60 15Z";
+  var FOULARD = "M24 69Q60 84 96 69L93 79Q60 94 27 79Z";
+  // Bras de chaque pose : [tracé, main x, main y], à gauche puis à droite.
+  var POSES = {
+    neutre: [["M27 60Q17 64 13 74", 13, 74], ["M93 60Q103 64 107 74", 107, 74]],
+    joie: [["M27 50Q15 44 11 30", 11, 30], ["M93 50Q105 44 109 30", 109, 30]],
+    triste: [["M27 64Q20 70 16 79", 16, 79], ["M93 64Q100 71 101 81", 101, 81]],
+    dodo: [["M31 69Q38 75 47 73", 47, 73], ["M89 69Q82 75 73 73", 73, 73]]
+  };
+  var numMomo = 0; // chaque dessin a ses propres découpes (plusieurs Momo peuvent être à l'écran)
+  function trait(d, couleur, epaisseur, classe) {
+    return '<path' + (classe ? ' class="' + classe + '"' : '') + ' d="' + d + '" fill="none" stroke="' + couleur + '" stroke-width="' + epaisseur + '" stroke-linecap="round" stroke-linejoin="round"/>';
+  }
+  function brasMomo(b) {
+    return trait(b[0], MOMO.encre, 12) + trait(b[0], MOMO.corps, 6.5) +
+      '<circle cx="' + b[1] + '" cy="' + b[2] + '" r="5.6" fill="' + MOMO.corps + '" stroke="' + MOMO.encre + '" stroke-width="2.6"/>';
+  }
+  function etoile(x, y, r) {
+    return '<path d="M' + x + ' ' + (y - r) + 'Q' + x + ' ' + y + ' ' + (x + r) + ' ' + y + 'Q' + x + ' ' + y + ' ' + x + ' ' + (y + r) +
+      'Q' + x + ' ' + y + ' ' + (x - r) + ' ' + y + 'Q' + x + ' ' + y + ' ' + x + ' ' + (y - r) + 'Z" fill="#FFC233" stroke="' + MOMO.encre + '" stroke-width="1.6" stroke-linejoin="round"/>';
+  }
+  // Deux yeux : blanc, pupille (décalée selon le regard) et un reflet.
+  function yeuxMomo(ry, px, py, rp) {
+    var h = "";
+    [46, 74].forEach(function (cx) {
+      h += '<ellipse cx="' + cx + '" cy="45" rx="8.5" ry="' + ry + '" fill="' + MOMO.oeil + '" stroke="' + MOMO.encre + '" stroke-width="2.6"/>' +
+        '<circle cx="' + (cx + px) + '" cy="' + (45 + py) + '" r="' + rp + '" fill="' + MOMO.encre + '"/>' +
+        '<circle cx="' + (cx + px + 2) + '" cy="' + (45 + py - 2.5) + '" r="1.7" fill="#FFFFFF"/>';
+    });
+    return '<g class="yeux">' + h + '</g>';
+  }
+  function visageMomo(humeur) {
+    var e = MOMO.encre;
+    var joues = '<ellipse cx="34" cy="58" rx="5.5" ry="3.2" fill="' + MOMO.joue + '" opacity=".65"/><ellipse cx="86" cy="58" rx="5.5" ry="3.2" fill="' + MOMO.joue + '" opacity=".65"/>';
     if (humeur === "joie") {
-      visage = '<path class="yeux" d="M38 46q7-9 14 0M66 46q7-9 14 0" fill="none" stroke="#FFF3DF" stroke-width="6" stroke-linecap="round"/>' +
-               '<path d="M42 62q17 16 34 0" fill="none" stroke="#FFF3DF" stroke-width="7" stroke-linecap="round"/>';
-    } else if (humeur === "triste") {
-      visage = '<circle cx="45" cy="46" r="5" fill="#FFF3DF"/><circle cx="73" cy="46" r="5" fill="#FFF3DF"/>' +
-               '<path d="M38 36l12 4M80 36l-12 4" stroke="#FFF3DF" stroke-width="5" stroke-linecap="round"/>' +
-               '<path d="M45 72q14-11 28 0" fill="none" stroke="#FFF3DF" stroke-width="7" stroke-linecap="round"/>' +
-               '<path d="M81 53q5 8 0 11q-5-3 0-11z" fill="#8FD3FF"/>';
-    } else if (humeur === "dodo") {
-      visage = '<path d="M38 45q7 7 14 0M66 45q7 7 14 0" fill="none" stroke="#FFF3DF" stroke-width="6" stroke-linecap="round"/>' +
-               '<ellipse cx="59" cy="67" rx="6" ry="5" fill="#FFF3DF"/>';
-    } else {
-      visage = '<path d="M40 43h12M66 41l12 3" stroke="#FFF3DF" stroke-width="6" stroke-linecap="round"/>' +
-               '<path d="M42 66c9-8 23-10 34-4" fill="none" stroke="#FFF3DF" stroke-width="7" stroke-linecap="round"/>' +
-               '<path d="M73 56.5c4-3.6 11.5-3.6 14 .8 2.4 4.2-.6 9.4-6.2 10-4.4.5-8.6-1.6-9.6-5-.5-2.1.3-4.4 1.8-5.8z" fill="#FF4D2E"/>';
+      return trait("M37 28Q45 22 53 27M67 27Q75 22 83 28", e, 3.2) + yeuxMomo(10, 1.5, -1.5, 5.2) + joues +
+        '<path d="M48 58Q60 59 72 58Q71 74 60 74Q49 74 48 58Z" fill="' + e + '"/>' +
+        '<path d="M53 69Q60 64 67 69Q64 73.5 60 73.5Q56 73.5 53 69Z" fill="#FF4D2E"/>';
     }
-    var ondes = humeur === "joie"
-      ? '<path class="ondes" d="M100 30l6-8M106 50h10M100 70l6 8" stroke="#FFC233" stroke-width="5.5" stroke-linecap="round"/>'
-      : humeur === "dodo"
-      ? '<path class="ondes" d="M96 34h10l-10 11h10M106 14h7l-7 8h7" fill="none" stroke="#FFC233" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
-      : '<path class="ondes" d="M100 42l8-7M103 57h11M100 72l8 7" stroke="#FFC233" stroke-width="5.5" stroke-linecap="round"/>';
-    return '<svg class="mascotte"' + (id === false ? '' : ' id="mascotte"') + ' viewBox="0 0 120 120" role="img" aria-label="Momo"><g transform="translate(2 6) scale(.86)">' + bulle + visage + '</g>' + ondes + '</svg>';
+    if (humeur === "triste") {
+      return trait("M38 33Q45 31 51 27M69 27Q75 31 82 33", e, 3.2) + yeuxMomo(9.5, 0.5, 4, 4.4) +
+        trait("M51 66Q60 59 69 66", e, 3.2) +
+        '<path d="M80 55Q84 61 80 64Q76 61 80 55Z" fill="' + MOMO.larme + '" stroke="' + e + '" stroke-width="1.4"/>';
+    }
+    if (humeur === "dodo") {
+      return trait("M39 35Q46 33 52 35M68 35Q74 33 81 35", e, 2.6) + trait("M38 46Q46 52 54 46M66 46Q74 52 82 46", e, 3.4) + joues +
+        '<ellipse cx="60" cy="62" rx="3.5" ry="4" fill="' + e + '"/>';
+    }
+    return trait("M38 31Q45 27 52 30M68 30Q75 27 82 31", e, 3.2) + yeuxMomo(10, 1.5, 2, 4.6) + joues + trait("M52 60Q60 67 68 60", e, 3.2);
+  }
+  // Le foulard : bandes aux couleurs du drapeau, motif par-dessus, nœud et deux pans sur le côté.
+  function foulardMomo(tn, id) {
+    var c = tn.c, l = 72 / c.length, h = "", e = MOMO.encre;
+    c.forEach(function (couleur, i) { h += '<rect x="' + (24 + i * l) + '" y="60" width="' + (l + 0.5) + '" height="40" fill="' + couleur + '"/>'; });
+    if (tn.motif === "wax") {
+      for (var y = 72, r = 0; y < 92; y += 5.5, r++) {
+        for (var x = 27 + (r % 2) * 3.5; x < 95; x += 7) h += '<circle cx="' + x + '" cy="' + y + '" r="1.5" fill="' + e + '" opacity=".3"/>';
+      }
+    } else if (tn.motif === "madras") {
+      h += '<rect x="20" y="74" width="80" height="3" fill="' + c[1] + '" opacity=".55"/><rect x="20" y="81" width="80" height="2" fill="' + c[2] + '" opacity=".55"/>';
+      for (var v = 28; v < 96; v += 8) h += '<rect x="' + v + '" y="60" width=".9" height="40" fill="' + e + '" opacity=".35"/>';
+      h += '<rect x="20" y="78" width="80" height=".9" fill="' + e + '" opacity=".35"/>';
+    }
+    var pan = c[c.length - 1];
+    return '<clipPath id="' + id + '"><path d="' + FOULARD + '"/></clipPath><g clip-path="url(#' + id + ')">' + h + '</g>' +
+      '<path d="' + FOULARD + '" fill="none" stroke="' + e + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+      '<path d="M85 82L80 97L87 95Z" fill="' + pan + '" stroke="' + e + '" stroke-width="2" stroke-linejoin="round"/>' +
+      '<path d="M90 83L97 96L91 97Z" fill="' + pan + '" stroke="' + e + '" stroke-width="2" stroke-linejoin="round"/>' +
+      '<circle cx="88" cy="79" r="5" fill="' + c[0] + '" stroke="' + e + '" stroke-width="2.2"/>';
+  }
+  function chapeauMomo(tn) {
+    var e = MOMO.encre;
+    if (tn.chapeau === "beret") return '<path d="M38 22Q40 10 60 10Q82 10 86 20Q74 26 58 25Q44 25 38 22Z" fill="' + e + '"/>' + trait("M60 10L61 5", e, 3);
+    if (tn.chapeau === "tuque") {
+      return '<path d="M35 18Q36 2 60 2Q84 2 85 18Z" fill="' + tn.c[0] + '" stroke="' + e + '" stroke-width="2.6" stroke-linejoin="round"/>' +
+        '<rect x="33" y="14" width="54" height="8" rx="4" fill="#FFFFFF" stroke="' + e + '" stroke-width="2.4"/>' +
+        '<circle cx="60" cy="5" r="4.5" fill="#FFFFFF" stroke="' + e + '" stroke-width="2.2"/>';
+    }
+    if (tn.chapeau === "fez") {
+      return '<path d="M47 19L50 4Q60 1 70 4L73 19Q60 22 47 19Z" fill="#C1272D" stroke="' + e + '" stroke-width="2.4" stroke-linejoin="round"/>' +
+        trait("M60 3Q68 5 70 14", e, 2.2) + '<circle cx="70" cy="15" r="2.3" fill="' + e + '"/>';
+    }
+    if (tn.chapeau === "chechia") {
+      return '<path d="M44 20Q44 6 60 6Q76 6 76 20Q60 23 44 20Z" fill="#C8102E" stroke="' + e + '" stroke-width="2.4" stroke-linejoin="round"/>' +
+        trait("M60 6Q64 8 65 12", e, 2);
+    }
+    return "";
+  }
+  function mascotte(humeur, id, pays) {
+    var n = ++numMomo, tn = tenueDe(pays), pose = POSES[humeur] || POSES.neutre, e = MOMO.encre;
+    var devant = humeur === "dodo"; // endormi, il croise les bras devant lui
+    var extra = humeur === "joie" ? '<g class="ondes">' + etoile(17, 13, 6) + etoile(103, 12, 5) + '</g>'
+      : humeur === "dodo" ? '<g class="ondes">' + trait("M92 16h9l-9 10h9M104 5h6l-6 7h6", e, 2.6) + '</g>'
+      : humeur === "triste" ? "" : trait("M104 34l7-5M106 44h8M104 54l7 5", "#FFC233", 4, "ondes");
+    return '<svg class="mascotte"' + (id === false ? '' : ' id="mascotte"') + ' viewBox="0 0 120 120" role="img" aria-label="Momo">' +
+      '<ellipse cx="48" cy="94" rx="9.5" ry="5.5" fill="' + e + '"/><ellipse cx="72" cy="94" rx="9.5" ry="5.5" fill="' + e + '"/>' +
+      (devant ? "" : brasMomo(pose[0]) + brasMomo(pose[1])) +
+      '<clipPath id="mc' + n + '"><path d="' + CORPS_MOMO + '"/></clipPath>' +
+      '<path d="' + CORPS_MOMO + '" fill="' + MOMO.corps + '"/>' +
+      '<g clip-path="url(#mc' + n + ')"><ellipse cx="72" cy="86" rx="44" ry="20" fill="' + MOMO.ombre + '" opacity=".45"/>' +
+      '<ellipse cx="41" cy="29" rx="13" ry="6.5" fill="#FFFFFF" opacity=".22" transform="rotate(-30 41 29)"/></g>' +
+      '<path d="' + CORPS_MOMO + '" fill="none" stroke="' + e + '" stroke-width="3" stroke-linejoin="round"/>' +
+      foulardMomo(tn, "mf" + n) + visageMomo(humeur) +
+      (devant ? brasMomo(pose[0]) + brasMomo(pose[1]) : "") +
+      chapeauMomo(tn) + extra + '</svg>';
   }
   // ---------- Momo, la mascotte ----------
   // Il réagit à ce qui se passe (retour, série, partie parfaite ou ratée) et parle parfois « à la façon du pays » :
   // ses répliques locales sont des expressions déjà relues, marquées momo: "<moment>" dans data/expressions.js.
   // Aucun texte inventé : l'authenticité reste celle de la base.
   function hasard(liste) { return liste[Math.floor(Math.random() * liste.length)]; }
-  var MOMO_LIGNES = ["Coucou, moi c'est Momo ! 🫧", "Tchip !", "On parle d'où aujourd'hui ? 🌍", "À toi de jouer !"];
+  var MOMO_LIGNES = ["Coucou, moi c'est Momo ! 🫧", "Tchip !", "On part où aujourd'hui ? 🌍", "À toi de jouer !"];
   // Touché, il dit un mot ; une fois sur trois, un salut d'un pays de la francophonie.
   function momoDit() {
     son("momo-joie");
@@ -540,7 +649,7 @@
   // Il babille selon son humeur (sons.js), sauf muet : à l'ouverture, aucun son n'est permis avant le premier
   // toucher (navigateurs, iPhone), et le babil partirait en retard au premier geste.
   var momoMinuteur = null;
-  function momoBulle(humeur, texte, detail, muet) {
+  function momoBulle(humeur, texte, detail, muet, pays) {
     if (document.getElementById("feuille")) return false;
     if (!muet) son("momo-" + humeur);
     var ancienne = document.querySelector(".momo-salut");
@@ -548,14 +657,14 @@
     clearTimeout(momoMinuteur);
     var el = document.createElement("div");
     el.className = "momo-salut"; el.setAttribute("role", "status");
-    el.innerHTML = mascotte(humeur, false) + '<span>' + texte + (detail ? '<small>' + detail + '</small>' : '') + '</span>';
+    el.innerHTML = mascotte(humeur, false, pays || monPays()) + '<span>' + texte + (detail ? '<small>' + detail + '</small>' : '') + '</span>';
     document.body.appendChild(el);
     momoMinuteur = setTimeout(function () {
       el.classList.add("partir"); setTimeout(function () { el.remove(); }, 400);
     }, detail ? 3600 : 2600);
     return true;
   }
-  function momoReplique(humeur, e, muet) { var x = texteReplique(e); return momoBulle(humeur, x.texte, x.detail, muet); }
+  function momoReplique(humeur, e, muet) { var x = texteReplique(e); return momoBulle(humeur, x.texte, x.detail, muet, e.pays); } // il porte la tenue du pays dont il parle
 
   // À l'ouverture (au retour seulement) : il remarque une absence, une partie tardive, sinon il salue.
   var MOMO_SALUTS = ["Bienvenue ! 🫧", "Content de te revoir !", "Prêt pour le tchip du jour ?", "Salut, c'est Momo !"];
@@ -577,15 +686,15 @@
     if (jourAffiche !== jourReel) return; // les archives ne font pas réagir Momo
     var sc = score(etat, P.e), st = stats(), preferes = [P.e.pays, monPays()], r;
     if (st.dernier === jourReel && PALIERS_SERIE.indexOf(st.serie) !== -1) {
-      return momoBulle("joie", t("{n} jours de suite ! Je suis fier de toi 🔥", { n: st.serie }));
+      return momoBulle("joie", t("{n} jours de suite ! Je suis fier de toi 🔥", { n: st.serie }), "", false, P.e.pays);
     }
     if (sc === 4) {
       r = Math.random() < 0.5 && repliquePays("bravo", preferes);
-      return r ? momoReplique("joie", r) : momoBulle("joie", t("Quatre sur quatre, tu m'impressionnes ! 🌶️"));
+      return r ? momoReplique("joie", r) : momoBulle("joie", t("Quatre sur quatre, tu m'impressionnes ! 🌶️"), "", false, P.e.pays);
     }
     if (sc === 0) {
       r = repliquePays("courage", preferes);
-      return r ? momoReplique("triste", r) : momoBulle("triste", t("Courage ! Même Momo se trompe parfois 🫧"));
+      return r ? momoReplique("triste", r) : momoBulle("triste", t("Courage ! Même Momo se trompe parfois 🫧"), "", false, P.e.pays);
     }
     // sens trouvé au 2e essai : petit à petit, ça rentre
     if (etat.sensOk && etat.erreurs.length && Math.random() < 0.5) {
@@ -697,7 +806,7 @@
   function rendreJour() {
     if (etat.fini) return rendreResultat();
     var h = enTete() + ligneDuJour();
-    h += '<section class="card">' + mascotte("neutre") +
+    h += '<section class="card">' + mascotte("neutre", undefined, monPays()) + // jamais la tenue du pays du jour : ce serait la réponse du bonus
          '<p class="question">' + (etat.sensFini ? t("Bonus · D'où ça vient ?") : t("Ça veut dire quoi ?")) + '</p>' +
          '<h1 class="expression">«&nbsp;' + esc(P.e.expression) + '&nbsp;»</h1>' +
          (etat.sensFini ? '<div class="vies"><span>' + (etat.sensOk ? t("Sens trouvé ✓") + ' ' : t("Sens :") + ' ' + esc(P.e.sens)) + '</span></div>' : vies()) +
@@ -749,14 +858,14 @@
       "💬 " + grilleTexte() + "\n" +
       "🌍 " + (etat.pays === P.e.pays ? "✅" : "❌") + "\n" +
       (jourAffiche === jourReel && serie > 1 ? "🔥 " + t("Série : {n} jours", { n: serie }) + "\n" : "") +
-      t("Tu parles d'où ?") + " " + ADRESSE_PARTAGE;
+      t("T'es d'où ?") + " " + ADRESSE_PARTAGE;
   }
 
   function rendreResultat() {
     var s = score(etat, P.e), p = paysInfo(P.e.pays);
     var h = enTete() + ligneDuJour();
     h += '<section class="resultat">';
-    h += '<div class="card score-card">' + mascotte(s >= 3 ? "joie" : "neutre") +
+    h += '<div class="card score-card">' + mascotte(s >= 3 ? "joie" : s === 0 ? "triste" : "neutre", undefined, P.e.pays) +
          '<p class="question">' + t("Ton score") + '</p>' +
          '<p class="score"><span data-compte="' + s + '">' + s + '</span><small>/4</small></p>' +
          '<p class="verdict">' + verdict(s) + '</p>' +
@@ -786,6 +895,7 @@
          '<p>' + t("Propose une expression de ton pays ou de ton quartier, avec un ou plusieurs sens. Les meilleures deviendront le tchip du jour.") + '</p>' +
          '<button class="btn secondaire" data-act="proposer">' + ICONES.bulle + t("Proposer une expression") + '</button>' +
          '</section>';
+    h += carteTchipPlus("resultat");
     if (jourAffiche === jourReel) {
       h += '<p class="prochain">' + t("Prochain tchip dans") + '<strong id="compte">' + avantMinuit() + '</strong></p>';
     }
@@ -838,7 +948,7 @@
   function texteGeo(n, g) {
     var grille = g.essais.map(function () { return "🟥"; }).join("") + (g.gagne ? "🟩" : "");
     var note = g.gagne ? (g.essais.length + 1) + "/" + ESSAIS_GEO : "X/" + ESSAIS_GEO;
-    return t("Devine le pays #{n}", { n: n }) + " · " + note + "\n🌍 " + grille + "\n" + t("Tu parles d'où ?") + " " + ADRESSE_PARTAGE;
+    return t("Devine le pays #{n}", { n: n }) + " · " + note + "\n🌍 " + grille + "\n" + t("T'es d'où ?") + " " + ADRESSE_PARTAGE;
   }
   function feuilleDevinePays() {
     var n = jourReel, e = motGeo(n), g = etatGeo(n), p = paysInfo(e.pays), coups = g.essais.length + 1;
@@ -994,7 +1104,7 @@
     partagerTexte(texte, titre);
   }
   function texteDefi() {
-    return t("J'ai fait {s}/4 au Tchip du jour 🌶️ Et toi, tu parles d'où ? Bats-moi 👉 {lien}", { s: score(etat, P.e), lien: LIEN_JEU });
+    return t("J'ai fait {s}/4 au Tchip du jour 🌶️ Et toi, t'es d'où ? Bats-moi 👉 {lien}", { s: score(etat, P.e), lien: LIEN_JEU });
   }
   function defierAmi() {
     signal("Defi");
@@ -1255,7 +1365,8 @@
       '<p>' + t("Les usages à connaître avant d'aller là-bas : saluer, manger, marchander, respecter.") + '</p>' +
       (puces ? '<div class="culture-cats">' + puces + '</div>' : '') +
       (cultureJouable(code).length ? '<button class="btn" data-act="culture">' + ICONES.voyager + t("Découvrir les usages") + '</button>' : '') +
-      (plus && !abo ? '<p class="culture-plus">🔒 ' + t("+ {n} questions avec Tchip+", { n: plus }) + '</p>' : '') +
+      (plus && !abo ? '<button class="culture-plus" data-act="tchip-plus" data-depuis="culture-carte">🔒 ' + t("{n} questions de plus", { n: plus }) +
+        ' <span class="badge-plus">Tchip+</span></button>' : '') +
       '</section>';
   }
   function lancerCulture(code) {
@@ -1334,7 +1445,7 @@
     var msg = t(part === 1 ? "Sans faute : tu connais le pays !" : part >= 0.75 ? "Bien joué, tu t'en sors très bien." :
       part >= 0.5 ? "Pas mal : tu repars en sachant des choses." : "L'essentiel, c'est d'avoir appris quelque chose.");
     var h = '<section class="resultat">' +
-      '<div class="card score-card">' + mascotte(part >= 0.75 ? "joie" : "neutre") +
+      '<div class="card score-card">' + mascotte(part >= 0.75 ? "joie" : part === 0 ? "triste" : "neutre", undefined, code) +
       '<p class="question">' + drapeau(code) + ' ' + esc(paysInfo(code).nom) + ' · ' + t("Culture & Usages") + '</p>' +
       '<p class="score"><span data-compte="' + b + '">' + b + '</span><small>/' + n + '</small></p><p class="verdict">' + msg + '</p></div>';
     if (plus && !abo) {
@@ -1347,9 +1458,40 @@
     app.innerHTML = h;
     if (!culture.fete) { culture.fete = true; if (part >= 0.75) son("fanfare"); }
   }
+  // ---------- Tchip+ ----------
+  // Tant que l'achat n'est pas branché (RevenueCat), on présente l'offre et on recueille l'intérêt, sur l'appareil
+  // seulement (et en statistique anonyme si elles sont activées). Aucune date promise, aucun prix affiché.
+  function carteTchipPlus(depuis) {
+    if (estAbonnePlus()) return "";
+    return '<section class="card plus-carte">' + mascotte("joie", false) +
+      '<span class="badge-plus">Tchip+</span>' +
+      '<h3>' + t("Va plus loin avec Tchip+") + '</h3>' +
+      '<p>' + t("Toutes les coutumes de chaque pays et des packs pour préparer ton voyage. Le tchip du jour reste gratuit, toujours.") + '</p>' +
+      '<button class="btn plus" data-act="tchip-plus" data-depuis="' + depuis + '">' + t("Découvrir Tchip+") + '</button></section>';
+  }
   function feuilleTchipPlus() {
-    feuille('<header><h2>' + t("Tchip+") + '</h2>' + boutonFermer() + '</header>' +
-      '<p>' + t("Tchip+ arrive bientôt : toutes les coutumes de chaque pays, et les packs pays complets. Le tchip du jour, lui, restera toujours gratuit.") + '</p>', "tchip-plus");
+    var interet = lire("tchip:plus-interet", false) === true;
+    function avantage(emoji, titre, texte) {
+      return '<li><span class="plus-ico" aria-hidden="true">' + emoji + '</span><span><b>' + titre + '</b>' + texte + '</span></li>';
+    }
+    feuille('<header><h2><span class="badge-plus grand">Tchip+</span></h2>' + boutonFermer() + '</header>' +
+      '<div class="plus-tete">' + mascotte("joie", false) +
+      '<p><b>' + t("Bientôt : la version complète de Tchip.") + '</b> ' + t("Pour celles et ceux qui veulent aller plus loin, et soutenir un jeu sans pub ni pistage.") + '</p></div>' +
+      '<ul class="plus-liste">' +
+      avantage("🧭", t("Toutes les coutumes"), t("Culture & Usages complet, pour chaque pays.")) +
+      avantage("🎒", t("Des packs pays"), t("Pour préparer un voyage : les mots et les usages d'un pays, au complet.")) +
+      avantage("💛", t("Un jeu sans pub ni pistage"), t("Ton soutien fait vivre Tchip, et le garde ainsi.")) +
+      '</ul>' +
+      '<p class="plus-gratuit">' + t("Le tchip du jour reste gratuit, pour toujours.") + '</p>' +
+      (interet ? '<p class="plus-note">✓ ' + t("C'est noté : tu le verras ici dès qu'il sera prêt.") + '</p>'
+        : '<button class="btn plus" data-act="plus-interet">' + t("Ça m'intéresse") + '</button>'), "tchip-plus");
+  }
+  function noterInteretPlus() {
+    ecrire("tchip:plus-interet", true);
+    signal("TchipPlus.interet");
+    son("momo-joie");
+    feuilleTchipPlus(); // la même feuille, mise à jour
+    toast(t("C'est noté ! Merci 💛"));
   }
 
   // ---------- Séries (Voyager et révisions) ----------
@@ -1442,7 +1584,7 @@
     var msg = t(part === 1 ? "Sans faute, respect total !" : part >= 0.75 ? "Ça rentre, continue comme ça." :
       part >= 0.5 ? "Pas mal. Les mots ratés reviendront demain." : "Courage : c'est en se trompant qu'on retient.");
     var h = '<section class="resultat">' +
-      '<div class="card score-card">' + mascotte(part >= 0.75 ? "joie" : "neutre") +
+      '<div class="card score-card">' + mascotte(part >= 0.75 ? "joie" : part === 0 ? "triste" : "neutre", undefined, serie.retour.source === "pays" ? serie.retour.code : monPays()) +
       '<p class="question">' + t("Série terminée") + '</p><p class="score"><span data-compte="' + b + '">' + b + '</span><small>/' + n + '</small></p><p class="verdict">' + msg + '</p></div>';
     serie.tampons.forEach(function (x) {
       h += '<div class="card nouveau-tampon">' + tampon(x.code, x.rang, false, AP.progression(exprDuPays(x.code), savoir())) +
@@ -1517,6 +1659,7 @@
     h += nbTampons
       ? '<div class="actions"><button class="btn secondaire" data-act="partager-passeport">' + ICONES.partager + t("Partager mon passeport") + '</button></div>'
       : '<p class="vide centre">' + t("Maîtrise 25 % des mots d'un pays pour décrocher ton premier tampon.") + '</p>';
+    h += carteTchipPlus("carnet");
     app.innerHTML = h;
   }
   // « Tu parles très ivoirien » ; degre vient d'apprentissage.js (un peu, pas mal, très, complètement)
@@ -1532,7 +1675,7 @@
       .map(function (x) { return paysInfo(x.c).drapeau + " " + nomRang(x.r); });
     return t("Mon passeport Tchip") + " 🛂\n" + lignes.join("\n") +
       (acc ? "\n" + phraseAccent(acc, false) : "") +
-      "\n" + t("Tu parles d'où ?") + " " + ADRESSE_PARTAGE;
+      "\n" + t("T'es d'où ?") + " " + ADRESSE_PARTAGE;
   }
 
   // ---------- Proposer une expression ----------
@@ -1659,7 +1802,7 @@
         son("fanfare");
         if (mx) setTimeout(function () { son("momo-joie"); }, 550); // Momo dit merci, après la fanfare
         return feuille('<header><h2>' + t("Merci, c'est envoyé !") + '</h2>' + boutonFermer() + '</header>' +
-          (mx ? '<p class="momo-merci">' + mascotte("joie", false) + '<span>' + mx.texte + '<small>' + mx.detail + '</small></span></p>' : '') +
+          (mx ? '<p class="momo-merci">' + mascotte("joie", false, merci.pays) + '<span>' + mx.texte + '<small>' + mx.detail + '</small></span></p>' : '') +
           '<p>' + t("« {exp} » est bien arrivée chez l'équipe Tchip. On la fait relire par des gens du pays avant de la mettre en jeu.", { exp: esc(exp) }) + '</p>' +
           '<button class="btn" data-act="fermer">' + t("Retour au jeu") + '</button>' +
           '<button class="btn secondaire" data-act="nouvelle-proposition">' + t("Proposer une autre expression") + '</button>', "proposition-envoyee");
@@ -1786,7 +1929,9 @@
   function peutVibrer() { return !!(plugin("Haptics") || navigator.vibrate); }
   function feuilleReglages() {
     var r = reglages();
-    var h = enteteFeuille(t("Réglages")) + '<h3 class="groupe-titre">' + t("Général") + '</h3><div class="groupe">';
+    var h = enteteFeuille(t("Réglages")) +
+      (estAbonnePlus() ? '' : '<div class="groupe">' + ligneLien("tchip-plus", '<span class="badge-plus mini">+</span>', "Tchip+", t("Bientôt : toutes les coutumes, des packs pays")) + '</div>') +
+      '<h3 class="groupe-titre">' + t("Général") + '</h3><div class="groupe">';
     if (SONS && SONS.disponible) {
       h += interrupteur("musique", r.musique, t("Musique"), t("Une petite boucle de balafon pendant que tu joues.")) +
         interrupteur("bruitages", r.bruitages, t("Bruitages"), t("Bonne réponse, tchip, tampon…"));
@@ -1838,7 +1983,7 @@
   }
   function inviter() {
     signal("Invitation");
-    partagerTexte(t("Je joue à Tchip : chaque jour, une expression de la francophonie à deviner, d'Abidjan à Montréal. Tu parles d'où ? Viens jouer avec moi 👉 {lien}", { lien: LIEN_JEU }), t("Inviter des amis"));
+    partagerTexte(t("Je joue à Tchip : chaque jour, une expression de la francophonie à deviner, d'Abidjan à Montréal. T'es d'où ? Viens jouer avec moi 👉 {lien}", { lien: LIEN_JEU }), t("Inviter des amis"));
   }
   function feuilleAPropos() {
     var voix = EXPR.some(function (e) { return e.audio; });
@@ -1851,7 +1996,7 @@
       t("Polices : Bricolage Grotesque et Figtree (licence SIL OFL).")
     ].filter(Boolean);
     feuille(enteteFeuille(t("À propos"), true) +
-      '<div class="a-propos">' + WORDMARK + '<p>' + t("Tu parles d'où ?") + '</p></div>' +
+      '<div class="a-propos">' + WORDMARK + '<p>' + t("T'es d'où ?") + '</p></div>' +
       '<p>' + t("Le jeu des expressions de la francophonie : une à deviner chaque jour, et des centaines à apprendre avant de partir en voyage.") + '</p>' +
       '<dl class="infos">' +
       '<div><dt>' + t("Version") + '</dt><dd>' + esc(VERSION_APP) + '</dd></div>' +
@@ -1924,7 +2069,7 @@
   // ---------- Pays du joueur (facultatif, pour un peu de « chez toi ») ----------
   function monPays() { return lire("tchip:pays", null); }
   function demanderPays() {
-    var h = '<header><h2>' + t("Tu parles d'où ?") + '</h2>' + boutonFermer() + '</header>' +
+    var h = '<header><h2>' + t("T'es d'où ?") + '</h2>' + boutonFermer() + '</header>' +
       '<p class="geo-sens" style="text-align:center">' + t("Choisis ton pays : on mettra un peu de chez toi en avant. C'est facultatif.") + '</p>';
     regions().forEach(function (reg) {
       h += '<div class="geo-groupe"><span class="geo-region">' + esc(reg.nom) + '</span><div class="geo-grille">';
@@ -2034,7 +2179,8 @@
       case "culture": return lancerCulture(paysOuvert);
       case "suivant-culture": return suivantCulture();
       case "quitter-culture": return quitterCulture();
-      case "tchip-plus": signal("TchipPlus.vu", { depuis: "culture" }); return feuilleTchipPlus();
+      case "tchip-plus": signal("TchipPlus.vu", { depuis: b.getAttribute("data-depuis") || "reglages" }); return feuilleTchipPlus();
+      case "plus-interet": return noterInteretPlus();
       case "reviser": return lancerSerie(aRevoir(), { onglet: onglet, code: paysOuvert, source: "revision" });
       case "suivant": return suivant();
       case "quitter-serie": return quitterSerie();
@@ -2163,5 +2309,6 @@
   signal("Ouverture");
 
   // Exposé pour les tests
-  window.TCHIP = { numeroDuJour: numeroDuJour, puzzle: puzzle, verifierDonnees: verifierDonnees, score: function (st, e) { return score(st, e || P.e); } };
+  window.TCHIP = { numeroDuJour: numeroDuJour, puzzle: puzzle, verifierDonnees: verifierDonnees, score: function (st, e) { return score(st, e || P.e); },
+    mascotte: mascotte, tenues: TENUES };
 })();

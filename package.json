@@ -2,7 +2,7 @@
   "name": "tchip",
   "version": "1.0.0",
   "private": true,
-  "description": "Tchip — Tu parles d'où ? Une expression de la francophonie par jour.",
+  "description": "Tchip — T'es d'où ? Une expression de la francophonie par jour.",
   "scripts": {
     "verifier": "node tools/verifier-donnees.js",
     "build": "node tools/verifier-donnees.js && node tools/build-www.js",
