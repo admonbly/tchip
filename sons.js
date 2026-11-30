@@ -1,6 +1,8 @@
 /* Tchip — musique et bruitages, joués par le code (Web Audio) : aucun fichier, aucun droit d'auteur.
  * - Bruitages : bonne réponse (deux lames de balafon qui montent), erreur (un « tchip », le bruit de bouche
  *   qui a donné son nom au jeu), tampon (coup sourd), fanfare (fin de série, nouveau tampon), clic (onglets).
+ * - La voix de Momo : un babil sans paroles, de petites syllabes chantées dont la mélodie suit son humeur
+ *   (« momo-joie » monte, « momo-triste » descend, « momo-dodo » bâille, « momo-neutre » papote).
  * - Musique : une boucle douce de balafon, shaker et tambour, en gamme pentatonique. Coupée par défaut.
  * Les sons respectent le bouton silencieux de l'iPhone et se mêlent à la musique du joueur (session « ambient »).
  * Usage : TCHIP_SONS.regler({ musique, bruitages }) puis TCHIP_SONS.jouer("juste" | "faux" | "tampon" | "fanfare" | "clic").
@@ -76,6 +78,40 @@
     o.start(t); o.stop(t + 0.35);
   }
 
+  // Une syllabe de Momo : une voix douce (triangle) passée dans un filtre « bouche », qui glisse d'une note à l'autre,
+  // avec un léger vibrato. Ce n'est pas un instrument : c'est un petit personnage qui parle.
+  function syllabe(t, note, glisse, duree, volume) {
+    var o = ctx.createOscillator(), vib = ctx.createOscillator(), vibG = ctx.createGain();
+    var bouche = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = "triangle";
+    o.frequency.setValueAtTime(hz(note), t);
+    o.frequency.exponentialRampToValueAtTime(hz(note + glisse), t + duree);
+    vib.frequency.value = 7; vibG.gain.value = hz(note) * 0.012;
+    vib.connect(vibG); vibG.connect(o.frequency);
+    bouche.type = "bandpass"; bouche.frequency.value = 1500; bouche.Q.value = 0.9;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(volume, t + 0.012);
+    g.gain.setValueAtTime(volume, t + duree * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+    o.connect(bouche); bouche.connect(g); g.connect(sortie);
+    o.start(t); vib.start(t); o.stop(t + duree + 0.03); vib.stop(t + duree + 0.03);
+  }
+  // Un babil : chaque syllabe = [écart en demi-tons, glissé, durée, pause après]. Un petit décalage au hasard
+  // évite que Momo répète exactement la même phrase.
+  function babil(t, base, syllabes, volume) {
+    var decalage = [0, 2, -1][Math.floor(Math.random() * 3)];
+    syllabes.forEach(function (s) {
+      syllabe(t, base + decalage + s[0], s[1], s[2], volume);
+      t += s[2] + s[3];
+    });
+  }
+  var VOIX_MOMO = {
+    "momo-joie": function (t) { babil(t, 76, [[0, 1, 0.07, 0.02], [3, 1, 0.07, 0.02], [5, 0, 0.06, 0.03], [8, 4, 0.13, 0]], 0.2); },
+    "momo-neutre": function (t) { babil(t, 74, [[0, 1, 0.07, 0.03], [2, -1, 0.07, 0.03], [0, 2, 0.1, 0]], 0.17); },
+    "momo-triste": function (t) { babil(t, 71, [[0, -1, 0.13, 0.05], [-2, -1, 0.13, 0.06], [-5, -4, 0.3, 0]], 0.17); },
+    "momo-dodo": function (t) { babil(t, 64, [[0, -2, 0.2, 0.12], [-3, -5, 0.38, 0]], 0.12); }
+  };
+
   var BRUITAGES = {
     clic: function (t) { balafon(sortie, 84, t, 0.12); },
     juste: function (t) { balafon(sortie, 76, t, 0.32); balafon(sortie, 83, t + 0.09, 0.36); },
@@ -84,6 +120,7 @@
     tampon: function (t) { tambour(sortie, t, 0.75, 120, 45); souffle(sortie, t, 0.09, 0.3, "lowpass", 900); },
     fanfare: function (t) { [69, 73, 76, 81].forEach(function (n, i) { balafon(sortie, n, t + i * 0.085, 0.3); }); balafon(sortie, 88, t + 0.36, 0.2); }
   };
+  Object.keys(VOIX_MOMO).forEach(function (k) { BRUITAGES[k] = VOIX_MOMO[k]; });
 
   function jouer(nom) {
     if (!reglage.bruitages || !BRUITAGES[nom] || enPause || !contexte()) return;

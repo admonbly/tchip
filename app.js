@@ -510,6 +510,7 @@
   var MOMO_LIGNES = ["Coucou, moi c'est Momo ! 🫧", "Tchip !", "On parle d'où aujourd'hui ? 🌍", "À toi de jouer !"];
   // Touché, il dit un mot ; une fois sur trois, un salut d'un pays de la francophonie.
   function momoDit() {
+    son("momo-joie");
     var r = Math.random() < 0.34 && repliquePays("salut", [monPays()]);
     if (r) { var x = texteReplique(r); toast(x.brut); return; }
     toast(t(hasard(MOMO_LIGNES)));
@@ -535,9 +536,12 @@
     };
   }
   // Une bulle de Momo en haut de l'écran, qui s'efface toute seule. Jamais par-dessus une feuille ouverte.
+  // Il babille selon son humeur (sons.js), sauf muet : à l'ouverture, aucun son n'est permis avant le premier
+  // toucher (navigateurs, iPhone), et le babil partirait en retard au premier geste.
   var momoMinuteur = null;
-  function momoBulle(humeur, texte, detail) {
+  function momoBulle(humeur, texte, detail, muet) {
     if (document.getElementById("feuille")) return false;
+    if (!muet) son("momo-" + humeur);
     var ancienne = document.querySelector(".momo-salut");
     if (ancienne) ancienne.remove();
     clearTimeout(momoMinuteur);
@@ -550,7 +554,7 @@
     }, detail ? 3600 : 2600);
     return true;
   }
-  function momoReplique(humeur, e) { var x = texteReplique(e); return momoBulle(humeur, x.texte, x.detail); }
+  function momoReplique(humeur, e, muet) { var x = texteReplique(e); return momoBulle(humeur, x.texte, x.detail, muet); }
 
   // À l'ouverture (au retour seulement) : il remarque une absence, une partie tardive, sinon il salue.
   var MOMO_SALUTS = ["Bienvenue ! 🫧", "Content de te revoir !", "Prêt pour le tchip du jour ?", "Salut, c'est Momo !"];
@@ -559,11 +563,11 @@
     var s = stats(), heure = new Date().getHours(), r;
     if (s.joues && jourReel - s.dernier >= 3) {
       r = Math.random() < 0.5 && repliquePays("bienvenue", [monPays()]);
-      return r ? momoReplique("joie", r) : momoBulle("joie", t("Te revoilà ! Tu m'as manqué 👀"));
+      return r ? momoReplique("joie", r, true) : momoBulle("joie", t("Te revoilà ! Tu m'as manqué 👀"), "", true);
     }
-    if (heure >= 23 || heure < 5) return momoBulle("dodo", t("Encore debout ? Un petit tchip et au lit 😴"));
+    if (heure >= 23 || heure < 5) return momoBulle("dodo", t("Encore debout ? Un petit tchip et au lit 😴"), "", true);
     r = Math.random() < 0.4 && repliquePays("salut", [monPays()]);
-    return r ? momoReplique("joie", r) : momoBulle("joie", t(hasard(MOMO_SALUTS)));
+    return r ? momoReplique("joie", r, true) : momoBulle("joie", t(hasard(MOMO_SALUTS)), "", true);
   }
 
   // Après le tchip du jour : un palier de série, une partie parfaite, ratée ou rattrapée.
@@ -1652,6 +1656,7 @@
         var merci = repliquePays("merci", [brouillon.pays, monPays()]), mx = merci && texteReplique(merci);
         brouillon = brouillonVide(); ecrire("tchip:brouillon", brouillon);
         son("fanfare");
+        if (mx) setTimeout(function () { son("momo-joie"); }, 550); // Momo dit merci, après la fanfare
         return feuille('<header><h2>' + t("Merci, c'est envoyé !") + '</h2>' + boutonFermer() + '</header>' +
           (mx ? '<p class="momo-merci">' + mascotte("joie", false) + '<span>' + mx.texte + '<small>' + mx.detail + '</small></span></p>' : '') +
           '<p>' + t("« {exp} » est bien arrivée chez l'équipe Tchip. On la fait relire par des gens du pays avant de la mettre en jeu.", { exp: esc(exp) }) + '</p>' +

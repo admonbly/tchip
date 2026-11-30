@@ -307,6 +307,29 @@ test("l'admin n'ouvre qu'avec un vrai jeton Cloudflare Access (signature, audien
   } finally { globalThis.fetch = fetchAvant; }
 });
 
+// ---------- Sons (sons.js), sur un faux moteur audio ----------
+test("la voix de Momo babille selon son humeur, et se tait sans bruitages", () => {
+  let notes = 0, erreur = null;
+  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime(v) { if (!(v > 0)) erreur = "rampe vers " + v; }, linearRampToValueAtTime() {} });
+  const noeud = () => ({ connect() {}, frequency: param(), gain: param(), Q: param(), type: "", start() { notes++; }, stop() {} });
+  function FauxAudio() {
+    this.currentTime = 0; this.state = "running"; this.sampleRate = 8000; this.destination = {};
+    this.createOscillator = noeud; this.createGain = noeud; this.createBiquadFilter = noeud; this.createDynamicsCompressor = noeud;
+    this.createBufferSource = noeud; this.createBuffer = () => ({ getChannelData: () => new Float32Array(8) });
+    this.resume = this.suspend = () => Promise.resolve();
+  }
+  const fenetre = { AudioContext: FauxAudio };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "sons.js"), "utf8"), Object.assign(fenetre, { navigator: {}, setTimeout, clearTimeout, setInterval, clearInterval }));
+  const S = fenetre.TCHIP_SONS;
+  ["momo-joie", "momo-neutre", "momo-triste", "momo-dodo"].forEach((v) => {
+    const avant = notes; S.jouer(v);
+    assert.ok(notes > avant, v + " ne joue rien");
+  });
+  assert.strictEqual(erreur, null, erreur);
+  S.regler({ bruitages: false }); const avant = notes; S.jouer("momo-joie");
+  assert.strictEqual(notes, avant, "bruitages coupés : Momo se tait aussi");
+});
+
 // ---------- Service worker ----------
 function mondeSw(reseau) {
   const code = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8").replace("var DELAI_RESEAU = 4000;", "var DELAI_RESEAU = 50;");
