@@ -66,27 +66,27 @@ CREATE TABLE IF NOT EXISTS plus_appareils (
 );
 CREATE INDEX IF NOT EXISTS plus_appareils_code ON plus_appareils (code);
 
--- Compte (facultatif) : pour retrouver son Tchip+ sur un nouveau téléphone. Aucun numéro en clair :
--- seulement une empreinte salée ; le SMS part vers le numéro que la personne vient de taper.
+-- Compte (facultatif) : pour retrouver son Tchip+ sur un nouveau téléphone. Un pseudo, jamais de nom ni de prénom.
+-- Aucune adresse e-mail en clair : seulement une empreinte salée ; les e-mails partent vers l'adresse que la personne vient de taper.
 CREATE TABLE IF NOT EXISTS comptes (
   id           TEXT PRIMARY KEY,
   pseudo       TEXT NOT NULL,
-  telephone    TEXT NOT NULL UNIQUE,          -- empreinte salée du numéro (E.164)
+  email        TEXT NOT NULL UNIQUE,          -- empreinte salée de l'adresse (en minuscules)
   mot_de_passe TEXT NOT NULL,                 -- pbkdf2$itérations$sel$empreinte
-  verifie      INTEGER NOT NULL DEFAULT 0,    -- 1 une fois le code SMS saisi
+  verifie      INTEGER NOT NULL DEFAULT 0,    -- 1 une fois le lien d'activation ouvert
   code         TEXT,                          -- code d'activation Tchip+ rattaché au compte
   cree         INTEGER NOT NULL,
   maj          INTEGER NOT NULL
 );
 
--- Codes SMS en cours (un par numéro) : empreinte du code, 5 essais, 10 minutes.
-CREATE TABLE IF NOT EXISTS comptes_codes (
-  telephone TEXT PRIMARY KEY,                 -- empreinte salée du numéro
-  but       TEXT NOT NULL,                    -- inscription | motdepasse
-  code      TEXT NOT NULL,                    -- empreinte du code à 6 chiffres
-  essais    INTEGER NOT NULL DEFAULT 0,
-  expire    INTEGER NOT NULL
+-- Liens envoyés par e-mail (activation, nouveau mot de passe) : empreinte du jeton, 24 heures, un seul usage.
+CREATE TABLE IF NOT EXISTS comptes_liens (
+  jeton  TEXT PRIMARY KEY,
+  compte TEXT NOT NULL REFERENCES comptes(id),
+  but    TEXT NOT NULL,                       -- activation | motdepasse
+  expire INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS comptes_liens_compte ON comptes_liens (compte, but);
 
 -- Sessions : seulement l'empreinte du jeton (le jeton lui-même reste dans l'app).
 CREATE TABLE IF NOT EXISTS sessions (

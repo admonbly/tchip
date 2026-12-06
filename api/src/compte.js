@@ -1,15 +1,15 @@
 /* Tchip — règles du compte (facultatif), sans dépendance à Cloudflare : utilisées par le Worker et testées par npm test.
  *
- * Un compte = un pseudo, un numéro de téléphone (vérifié par un code reçu par SMS) et un mot de passe.
- * Il sert à retrouver son Tchip+ sur un nouveau téléphone ; la progression du jeu reste sur l'appareil.
- * Ce qu'on garde : le pseudo, une EMPREINTE salée du numéro (jamais le numéro en clair : le SMS part vers le numéro
- * que la personne vient de taper), et une empreinte du mot de passe (PBKDF2-SHA-256, sel aléatoire).
+ * Un compte = un pseudo (jamais de nom ni de prénom), une adresse e-mail (activée par un lien reçu par e-mail)
+ * et un mot de passe. Il sert à retrouver son Tchip+ sur un nouveau téléphone ; la progression du jeu reste sur l'appareil.
+ * Ce qu'on garde : le pseudo, une EMPREINTE salée de l'adresse (jamais l'adresse en clair : les e-mails partent vers
+ * l'adresse que la personne vient de taper), et une empreinte du mot de passe (PBKDF2-SHA-256, sel aléatoire).
  */
 
 export const LIMITES_COMPTE = {
   pseudo: 30, motDePasseMin: 8, motDePasseMax: 128,
-  otpMinutes: 10, otpEssais: 5,
-  smsParNumeroParJour: 3, smsParAppareilReseauParHeure: 5,
+  lienHeures: 24,                              // un lien d'activation ou de nouveau mot de passe vaut 24 heures
+  mailsParAdresseParJour: 3, mailsParAppareilReseauParHeure: 5,
   connexionsParHeure: 10,
   sessionJours: 365
 };
@@ -20,21 +20,21 @@ export function pseudoValide(p) {
   return s.length >= 2 && s.length <= LIMITES_COMPTE.pseudo && /^[\p{L}\p{N} ._'’-]+$/u.test(s) ? s : "";
 }
 
-// Numéro au format international E.164 : +, indicatif, numéro (8 à 15 chiffres en tout).
-export function telephoneValide(t) {
-  const s = String(t || "").replace(/[\s.()-]/g, "").replace(/^00/, "+");
-  return /^\+[1-9]\d{7,14}$/.test(s) ? s : "";
+// Adresse e-mail : en minuscules, sans espace, une forme simple (nom@domaine.tld). La vraie preuve, c'est le lien d'activation.
+export function emailValide(e) {
+  const s = String(e || "").trim().toLowerCase();
+  return s.length <= 254 && /^[^\s@<>()",;]+@[^\s@<>()",;]+\.[a-z]{2,}$/.test(s) ? s : "";
 }
 
 export function motDePasseValide(m) {
   return typeof m === "string" && m.length >= LIMITES_COMPTE.motDePasseMin && m.length <= LIMITES_COMPTE.motDePasseMax;
 }
 
-// Code SMS à 6 chiffres. octets : 4 octets aléatoires (le léger biais du modulo est négligeable à cette échelle).
-export function codeSms(octets) {
-  const n = ((octets[0] << 24) >>> 0) + (octets[1] << 16) + (octets[2] << 8) + octets[3];
-  return String(n % 1000000).padStart(6, "0");
+// Jeton des liens envoyés par e-mail (activation, nouveau mot de passe) : 32 octets aléatoires, en hexadécimal.
+export function jetonLien(octets) {
+  return Array.from(octets, (b) => b.toString(16).padStart(2, "0")).join("");
 }
+export const FORMAT_JETON = /^[0-9a-f]{64}$/;
 
 // ---------- Mots de passe : PBKDF2-SHA-256 (WebCrypto, présent dans les Workers et dans Node) ----------
 function b64(octets) { let s = ""; for (const o of octets) s += String.fromCharCode(o); return btoa(s); }

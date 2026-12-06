@@ -42,13 +42,15 @@ export function lireOffres(texte) {
     .map((o) => ({ id: o.id, nom: o.nom.trim(), jours: o.jours, prix: o.prix, devise: o.devise }));
 }
 
-// Une commande reçue de l'app : un pass existant, un identifiant d'appareil bien formé, une langue connue.
-export function verifierCommande(champs, offres) {
+// Une commande reçue de l'app : un pass existant, un moyen de paiement proposé, un identifiant d'appareil
+// bien formé, une langue connue.
+export function verifierCommande(champs, offres, methodes) {
   const c = champs && typeof champs === "object" ? champs : {};
   const offre = (offres || []).find((o) => o.id === c.pass);
   if (!offre) return { ok: false, erreur: "pass" };
+  if (methodes && methodes.indexOf(c.methode) === -1) return { ok: false, erreur: "methode" };
   if (!APPAREIL.test(String(c.appareil || ""))) return { ok: false, erreur: "appareil" };
-  return { ok: true, offre, appareil: c.appareil, langue: c.langue === "en" ? "en" : "fr" };
+  return { ok: true, offre, methode: c.methode, appareil: c.appareil, langue: c.langue === "en" ? "en" : "fr" };
 }
 export function appareilValide(a) { return APPAREIL.test(String(a || "")); }
 
@@ -58,9 +60,12 @@ export function nouvelleFin(finActuelle, maintenant, jours) {
 }
 
 // La notification de paiement correspond-elle à la commande ? (même montant, même devise, quand le fournisseur les donne)
+// montantCentimes : ce que donne Jèko (ses montants sont en centimes). On accepte aussi le montant en francs, au cas où :
+// l'unité exacte du webhook est à confirmer à la première vraie transaction (la signature, elle, est déjà vérifiée).
 export function paiementConforme(commande, notif) {
   if (!commande || !notif || notif.payee !== true) return false;
   if (notif.montant !== undefined && Number(notif.montant) !== commande.montant) return false;
+  if (notif.montantCentimes !== undefined && Number(notif.montantCentimes) !== commande.montant * 100 && Number(notif.montantCentimes) !== commande.montant) return false;
   if (notif.devise !== undefined && String(notif.devise).toUpperCase() !== commande.devise) return false;
   return true;
 }

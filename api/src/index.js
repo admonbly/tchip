@@ -14,8 +14,8 @@ import { verifierProposition, verifierVoix, brouillonEntree, LIMITES, STATUTS } 
 import { PAGE_ADMIN, SCRIPT_ADMIN } from "./admin.js";
 import { nouveauCode, normaliserCode, lireOffres, verifierCommande, appareilValide, nouvelleFin, paiementConforme, MAX_APPAREILS } from "./plus.js";
 import { fournisseur } from "./paiement.js";
-import { pseudoValide, telephoneValide, motDePasseValide, codeSms, hacherMotDePasse, verifierMotDePasse, LIMITES_COMPTE } from "./compte.js";
-import { fournisseurSms } from "./sms.js";
+import { pseudoValide, emailValide, motDePasseValide, jetonLien, FORMAT_JETON, hacherMotDePasse, verifierMotDePasse, LIMITES_COMPTE } from "./compte.js";
+import { fournisseurEmail, messageCompte } from "./email.js";
 
 const JOUR = 86400000;
 
@@ -54,9 +54,9 @@ async function purger(env) {
     env.DB.prepare("DELETE FROM limites WHERE cree < ?").bind(Date.now() - 2 * JOUR),
     // Tchip+ : les commandes jamais payées partent au bout de 30 jours (les payées restent, pour la comptabilité).
     env.DB.prepare("DELETE FROM plus_commandes WHERE statut != 'payee' AND cree < ?").bind(Date.now() - 30 * JOUR),
-    // Comptes : inscriptions jamais confirmées par SMS (1 jour), codes SMS expirés, sessions inactives depuis 1 an.
-    env.DB.prepare("DELETE FROM comptes WHERE verifie = 0 AND cree < ?").bind(Date.now() - JOUR),
-    env.DB.prepare("DELETE FROM comptes_codes WHERE expire < ?").bind(Date.now()),
+    // Comptes : inscriptions jamais activées (2 jours), liens expirés, sessions inactives depuis 1 an.
+    env.DB.prepare("DELETE FROM comptes WHERE verifie = 0 AND cree < ?").bind(Date.now() - 2 * JOUR),
+    env.DB.prepare("DELETE FROM comptes_liens WHERE expire < ?").bind(Date.now()),
     env.DB.prepare("DELETE FROM sessions WHERE vu < ?").bind(Date.now() - 365 * JOUR)
   ]);
 }
@@ -87,9 +87,12 @@ async function routePlus(requete, env, url) {
 
   // Serveur à serveur : pas d'origine de navigateur ; la preuve vient du fournisseur (signature).
   if (chemin === "/plus/notification") {
+    if (requete.method === "GET") return json({ ok: true, endpoint: "tchip-plus" }, 200); // test de l'URL depuis le Dashboard du fournisseur
     if (requete.method !== "POST" || !f) return json({ erreur: "introuvable" }, 404);
     const notif = await f.lireNotification(requete, env);
-    if (!notif || !notif.ref) return json({ erreur: "preuve" }, 400);
+    if (!notif) return json({ erreur: "preuve" }, 401);
+    if (notif.ignorer) return json({ ok: true }, 200); // accusé de réception, sinon le fournisseur réessaie
+    if (!notif.ref) return json({ erreur: "preuve" }, 400);
     await confirmerPaiement(env, notif);
     return json({ ok: true }, 200);
   }
@@ -101,7 +104,7 @@ async function routePlus(requete, env, url) {
   if (requete.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
   if (chemin === "/plus/offres" && requete.method === "GET") {
-    return json({ offres: f ? lireOffres(env.PLUS_OFFRES) : [] }, 200, cors);
+    return json({ offres: f ? lireOffres(env.PLUS_OFFRES) : [], methodes: f ? f.methodes : [] }, 200, cors);
   }
   if (requete.method !== "POST") return json({ erreur: "methode" }, 405, cors);
   if (+(requete.headers.get("Content-Length") || 0) > 2048) return json({ erreur: "trop lourd" }, 413, cors);
@@ -115,12 +118,18 @@ async function routePlus(requete, env, url) {
 
   if (chemin === "/plus/commande") {
     if (!f) return json({ erreur: "ferme" }, 503, cors);
-    const c = verifierCommande(corps, lireOffres(env.PLUS_OFFRES));
+    const c = verifierCommande(corps, lireOffres(env.PLUS_OFFRES), f.methodes);
     if (!c.ok) return json({ erreur: c.erreur }, 400, cors);
-    const commande = { ref: crypto.randomUUID(), offre: c.offre, langue: c.langue };
+    const commande = { ref: crypto.randomUUID(), offre: c.offre, methode: c.methode, langue: c.langue };
     await env.DB.prepare("INSERT INTO plus_commandes (ref, appareil, pass, jours, montant, devise, statut, cree) VALUES (?, ?, ?, ?, ?, ?, 'attente', ?)")
       .bind(commande.ref, await empreinteAppareil(c.appareil, env), c.offre.id, c.offre.jours, c.offre.prix, c.offre.devise, Date.now()).run();
-    const paiement = await f.creer(commande, env, url.origin);
+    let paiement;
+    try { paiement = await f.creer(commande, env, url.origin); }
+    catch (e) {
+      console.error(e && e.message || e);
+      await env.DB.prepare("UPDATE plus_commandes SET statut = 'echec' WHERE ref = ?").bind(commande.ref).run();
+      return json({ erreur: "fournisseur" }, 502, cors);
+    }
     return json({ url: paiement.url, ref: commande.ref }, 200, cors);
   }
 
@@ -178,16 +187,16 @@ async function confirmerPaiement(env, notif) {
   await env.DB.batch(ordres);
 }
 
-// ---------- Compte (facultatif) : pseudo, téléphone vérifié par SMS, mot de passe ----------
+// ---------- Compte (facultatif) : pseudo, e-mail activé par un lien, mot de passe ----------
 // Tout en POST JSON. Le jeton de session voyage dans le corps (jamais dans l'adresse).
-// /compte/inscription   { pseudo, telephone, motDePasse, turnstile } → SMS envoyé
-// /compte/verifier      { telephone, code, appareil }                → { jeton, pseudo, fin?, code? }
-// /compte/connexion     { telephone, motDePasse, appareil }          → { jeton, pseudo, fin?, code? }
-// /compte/oubli         { telephone, turnstile }                     → SMS envoyé si le compte existe (réponse identique sinon)
-// /compte/reinitialiser { telephone, code, motDePasse, appareil }    → nouveau mot de passe, autres sessions fermées
-// /compte/moi           { jeton, appareil }                          → { pseudo, fin?, code? }
+// /compte/inscription   { pseudo, email, motDePasse, turnstile, langue } → e-mail d'activation envoyé
+// /compte/verifier      { lien, appareil }                               → { jeton, pseudo, fin?, code? } (compte activé)
+// /compte/connexion     { email, motDePasse, appareil }                  → { jeton, pseudo, fin?, code? }
+// /compte/oubli         { email, turnstile, langue }                     → e-mail envoyé si le compte existe (réponse identique sinon)
+// /compte/reinitialiser { lien, motDePasse, appareil }                   → nouveau mot de passe, autres sessions fermées
+// /compte/moi           { jeton, appareil }                              → { pseudo, fin?, code? }
 // /compte/deconnexion   { jeton }
-// /compte/supprimer     { jeton, motDePasse }                        → compte, sessions et codes SMS effacés
+// /compte/supprimer     { jeton, motDePasse }                            → compte, sessions et liens effacés
 async function routeCompte(requete, env, url) {
   const cors = enteteCors(requete, env);
   if (!cors) return json({ erreur: "origine" }, 403);
@@ -201,36 +210,39 @@ async function routeCompte(requete, env, url) {
   const heureIp = await sha256(prefixeIp(ip) + "|" + new Date().toISOString().slice(0, 13) + "|" + (env.SEL || ""));
   const reponse = (corps, statut) => json(corps, statut || 200, cors);
 
-  // Envoie un code par SMS (inscription ou mot de passe oublié), avec toutes les protections contre l'abus de SMS.
-  async function envoyerCode(telephone, empreinteTel, but) {
-    const sms = fournisseurSms(env);
-    if (!sms) return { erreur: "sms", statut: 503 };
+  // Envoie un lien par e-mail (activation ou nouveau mot de passe), avec les protections contre l'abus d'envoi.
+  async function envoyerLien(compte, email, but) {
+    const f = fournisseurEmail(env);
+    if (!f) return { erreur: "email", statut: 503 };
     if (!(await turnstileValide(c.turnstile, ip, env))) return { erreur: "robot", statut: 403 };
     const jour = new Date().toISOString().slice(0, 10);
-    if ((await compter(env, "sms-ip:" + heureIp)) > LIMITES_COMPTE.smsParAppareilReseauParHeure ||
-        (await compter(env, "sms-tel:" + empreinteTel + ":" + jour)) > LIMITES_COMPTE.smsParNumeroParJour ||
-        (await compter(env, "sms-total:" + jour)) > (Number(env.SMS_MAX_JOUR) || 300)) return { erreur: "limite", statut: 429 };
-    const code = codeSms(crypto.getRandomValues(new Uint8Array(4)));
-    await env.DB.prepare("INSERT INTO comptes_codes (telephone, but, code, essais, expire) VALUES (?, ?, ?, 0, ?) " +
-      "ON CONFLICT(telephone) DO UPDATE SET but = excluded.but, code = excluded.code, essais = 0, expire = excluded.expire")
-      .bind(empreinteTel, but, await sha256("otp|" + code + "|" + empreinteTel), maintenant + LIMITES_COMPTE.otpMinutes * 60000).run();
-    await sms.envoyer(telephone, "Tchip : ton code est " + code + ". Il expire dans " + LIMITES_COMPTE.otpMinutes + " minutes. Ne le donne à personne.", env);
-    return env.DEV === "1" && env.SMS === "simulation" ? { dev: code } : {}; // en local seulement : le code revient à l'app
+    if ((await compter(env, "mail-ip:" + heureIp)) > LIMITES_COMPTE.mailsParAppareilReseauParHeure ||
+        (await compter(env, "mail-adr:" + compte.email + ":" + jour)) > LIMITES_COMPTE.mailsParAdresseParJour ||
+        (await compter(env, "mail-total:" + jour)) > (Number(env.EMAIL_MAX_JOUR) || 300)) return { erreur: "limite", statut: 429 };
+    const jeton = jetonLien(crypto.getRandomValues(new Uint8Array(32)));
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM comptes_liens WHERE compte = ? AND but = ?").bind(compte.id, but), // un seul lien valable à la fois
+      env.DB.prepare("INSERT INTO comptes_liens (jeton, compte, but, expire) VALUES (?, ?, ?, ?)")
+        .bind(await sha256("lien|" + jeton), compte.id, but, maintenant + LIMITES_COMPTE.lienHeures * 3600000)
+    ]);
+    const base = env.LIENS_URL || "https://tchip.app/";
+    const lien = base + (base.indexOf("?") === -1 ? "?" : "&") + (but === "activation" ? "verifier=" : "reinitialiser=") + jeton;
+    const m = messageCompte(but, lien, compte.pseudo, c.langue === "en" ? "en" : "fr");
+    await f.envoyer({ a: email, sujet: m.sujet, texte: m.texte, html: m.html }, env);
+    return env.DEV === "1" && env.EMAIL === "simulation" ? { dev: lien } : {}; // en local seulement : le lien revient à l'app
   }
-  // Vérifie un code SMS (5 essais, 10 minutes), puis l'efface : il ne sert qu'une fois.
-  async function codeBon(empreinteTel, but) {
-    const o = await env.DB.prepare("SELECT * FROM comptes_codes WHERE telephone = ? AND but = ?").bind(empreinteTel, but).first();
-    if (!o || o.expire < maintenant || o.essais >= LIMITES_COMPTE.otpEssais) return false;
-    if (o.code !== await sha256("otp|" + String(c.code || "").replace(/\D/g, "") + "|" + empreinteTel)) {
-      await env.DB.prepare("UPDATE comptes_codes SET essais = essais + 1 WHERE telephone = ?").bind(empreinteTel).run();
-      return false;
-    }
-    await env.DB.prepare("DELETE FROM comptes_codes WHERE telephone = ?").bind(empreinteTel).run();
-    return true;
+  // Un lien reçu par e-mail : valable 24 heures, pour un seul usage.
+  async function compteDuLien(but) {
+    if (!FORMAT_JETON.test(String(c.lien || ""))) return null;
+    const empreinte = await sha256("lien|" + c.lien);
+    const l = await env.DB.prepare("SELECT l.expire, k.* FROM comptes_liens l JOIN comptes k ON k.id = l.compte WHERE l.jeton = ? AND l.but = ?").bind(empreinte, but).first();
+    if (!l || l.expire < maintenant) return null;
+    await env.DB.prepare("DELETE FROM comptes_liens WHERE jeton = ?").bind(empreinte).run();
+    return l;
   }
   // Ouvre une session, et relie Tchip+ entre l'appareil et le compte.
   async function ouvrirSession(compte) {
-    const jeton = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const jeton = jetonLien(crypto.getRandomValues(new Uint8Array(32)));
     await env.DB.prepare("INSERT INTO sessions (jeton, compte, cree, vu) VALUES (?, ?, ?, ?)").bind(await sha256("session|" + jeton), compte.id, maintenant, maintenant).run();
     return Object.assign({ jeton, pseudo: compte.pseudo }, await relierPlus(compte));
   }
@@ -259,13 +271,14 @@ async function routeCompte(requete, env, url) {
     return { fin: d.fin, code: d.code };
   }
   async function compteDeSession() {
-    if (!/^[0-9a-f]{64}$/.test(String(c.jeton || ""))) return null;
+    if (!FORMAT_JETON.test(String(c.jeton || ""))) return null;
     const s = await env.DB.prepare("SELECT s.jeton, k.* FROM sessions s JOIN comptes k ON k.id = s.compte WHERE s.jeton = ?").bind(await sha256("session|" + c.jeton)).first();
     if (!s || s.vu < maintenant - LIMITES_COMPTE.sessionJours * 86400000) return null;
     await env.DB.prepare("UPDATE sessions SET vu = ? WHERE jeton = ?").bind(maintenant, s.jeton).run();
     return s;
   }
 
+  // ----- Avec une session -----
   if (chemin === "/compte/moi" || chemin === "/compte/deconnexion" || chemin === "/compte/supprimer") {
     const compte = await compteDeSession();
     if (!compte) return reponse({ erreur: "session" }, 401);
@@ -277,63 +290,74 @@ async function routeCompte(requete, env, url) {
     if (!(await verifierMotDePasse(c.motDePasse, compte.mot_de_passe))) return reponse({ erreur: "mot de passe" }, 403);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM sessions WHERE compte = ?").bind(compte.id),
-      env.DB.prepare("DELETE FROM comptes_codes WHERE telephone = ?").bind(compte.telephone),
+      env.DB.prepare("DELETE FROM comptes_liens WHERE compte = ?").bind(compte.id),
       env.DB.prepare("DELETE FROM comptes WHERE id = ?").bind(compte.id)
     ]);
     return reponse({ ok: true }); // le Tchip+ déjà acheté reste actif sur les appareils reliés, jusqu'à sa fin
   }
 
-  const telephone = telephoneValide(c.telephone);
-  if (!telephone) return reponse({ erreur: "telephone" }, 400);
-  const empreinteTel = await sha256("tel|" + telephone + "|" + (env.SEL || ""));
-  const compte = await env.DB.prepare("SELECT * FROM comptes WHERE telephone = ?").bind(empreinteTel).first();
+  // ----- Avec un lien reçu par e-mail -----
+  if (chemin === "/compte/verifier") {
+    const compte = await compteDuLien("activation");
+    if (!compte) return reponse({ erreur: "lien" }, 400);
+    await env.DB.prepare("UPDATE comptes SET verifie = 1, maj = ? WHERE id = ?").bind(maintenant, compte.id).run();
+    return reponse(await ouvrirSession(compte));
+  }
+  if (chemin === "/compte/reinitialiser") {
+    if (!motDePasseValide(c.motDePasse)) return reponse({ erreur: "mot de passe" }, 400);
+    const compte = await compteDuLien("motdepasse");
+    if (!compte) return reponse({ erreur: "lien" }, 400);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE comptes SET mot_de_passe = ?, verifie = 1, maj = ? WHERE id = ?").bind(await hacherMotDePasse(c.motDePasse, env.PBKDF2_ITERATIONS), maintenant, compte.id),
+      env.DB.prepare("DELETE FROM sessions WHERE compte = ?").bind(compte.id)
+    ]);
+    return reponse(await ouvrirSession(compte));
+  }
+
+  // ----- Avec une adresse e-mail -----
+  const email = emailValide(c.email);
+  if (!email) return reponse({ erreur: "email-invalide" }, 400);
+  const empreinteEmail = await sha256("email|" + email + "|" + (env.SEL || ""));
+  const compte = await env.DB.prepare("SELECT * FROM comptes WHERE email = ?").bind(empreinteEmail).first();
 
   if (chemin === "/compte/inscription") {
     const pseudo = pseudoValide(c.pseudo);
     if (!pseudo) return reponse({ erreur: "pseudo" }, 400);
     if (!motDePasseValide(c.motDePasse)) return reponse({ erreur: "mot de passe" }, 400);
     if (compte && compte.verifie) return reponse({ erreur: "existe" }, 409);
-    const r = await envoyerCode(telephone, empreinteTel, "inscription");
-    if (r.erreur) return reponse({ erreur: r.erreur }, r.statut);
     const empreinteMdp = await hacherMotDePasse(c.motDePasse, env.PBKDF2_ITERATIONS);
-    if (compte) await env.DB.prepare("UPDATE comptes SET pseudo = ?, mot_de_passe = ?, maj = ? WHERE id = ?").bind(pseudo, empreinteMdp, maintenant, compte.id).run();
-    else await env.DB.prepare("INSERT INTO comptes (id, pseudo, telephone, mot_de_passe, verifie, cree, maj) VALUES (?, ?, ?, ?, 0, ?, ?)")
-      .bind(crypto.randomUUID(), pseudo, empreinteTel, empreinteMdp, maintenant, maintenant).run();
+    let k = compte;
+    if (k) {
+      await env.DB.prepare("UPDATE comptes SET pseudo = ?, mot_de_passe = ?, maj = ? WHERE id = ?").bind(pseudo, empreinteMdp, maintenant, k.id).run();
+      k = Object.assign({}, k, { pseudo });
+    } else {
+      k = { id: crypto.randomUUID(), pseudo, email: empreinteEmail };
+      await env.DB.prepare("INSERT INTO comptes (id, pseudo, email, mot_de_passe, verifie, cree, maj) VALUES (?, ?, ?, ?, 0, ?, ?)")
+        .bind(k.id, pseudo, empreinteEmail, empreinteMdp, maintenant, maintenant).run();
+    }
+    const r = await envoyerLien(k, email, "activation");
+    if (r.erreur) return reponse({ erreur: r.erreur }, r.statut);
     return reponse(Object.assign({ ok: true }, r));
-  }
-  if (chemin === "/compte/verifier") {
-    if (!compte || !(await codeBon(empreinteTel, "inscription"))) return reponse({ erreur: "code" }, 400);
-    await env.DB.prepare("UPDATE comptes SET verifie = 1, maj = ? WHERE id = ?").bind(maintenant, compte.id).run();
-    return reponse(await ouvrirSession(compte));
   }
   if (chemin === "/compte/connexion") {
     if ((await compter(env, "cx-ip:" + heureIp)) > LIMITES_COMPTE.connexionsParHeure * 3 ||
-        (await compter(env, "cx-tel:" + empreinteTel + ":" + new Date().toISOString().slice(0, 13))) > LIMITES_COMPTE.connexionsParHeure) return reponse({ erreur: "limite" }, 429);
-    // même réponse que le compte existe ou non : on ne révèle pas qui est inscrit
-    // (sans compte, on fait quand même le calcul : la durée de la réponse ne trahit rien non plus)
-    const stocke = compte && compte.verifie ? compte.mot_de_passe : await hacherMotDePasse("leurre", env.PBKDF2_ITERATIONS);
-    const bon = await verifierMotDePasse(c.motDePasse, stocke) && !!(compte && compte.verifie);
+        (await compter(env, "cx-adr:" + empreinteEmail + ":" + new Date().toISOString().slice(0, 13))) > LIMITES_COMPTE.connexionsParHeure) return reponse({ erreur: "limite" }, 429);
+    // même calcul et même réponse que le compte existe ou non : on ne révèle pas qui est inscrit
+    const stocke = compte ? compte.mot_de_passe : await hacherMotDePasse("leurre", env.PBKDF2_ITERATIONS);
+    const bon = await verifierMotDePasse(c.motDePasse, stocke) && !!compte;
     if (!bon) return reponse({ erreur: "identifiants" }, 401);
+    if (!compte.verifie) return reponse({ erreur: "non active" }, 403); // bon mot de passe, mais lien d'activation pas encore ouvert
     return reponse(await ouvrirSession(compte));
   }
   if (chemin === "/compte/oubli") {
-    if (!compte || !compte.verifie) {
+    if (!compte) {
       // pas de compte : on vérifie quand même l'anti-robot, et on répond pareil
       if (!(await turnstileValide(c.turnstile, ip, env))) return reponse({ erreur: "robot" }, 403);
       return reponse({ ok: true });
     }
-    const r = await envoyerCode(telephone, empreinteTel, "motdepasse");
+    const r = await envoyerLien(compte, email, "motdepasse");
     if (r.erreur) return reponse({ erreur: r.erreur }, r.statut);
     return reponse(Object.assign({ ok: true }, r));
-  }
-  if (chemin === "/compte/reinitialiser") {
-    if (!motDePasseValide(c.motDePasse)) return reponse({ erreur: "mot de passe" }, 400);
-    if (!compte || !(await codeBon(empreinteTel, "motdepasse"))) return reponse({ erreur: "code" }, 400);
-    await env.DB.batch([
-      env.DB.prepare("UPDATE comptes SET mot_de_passe = ?, maj = ? WHERE id = ?").bind(await hacherMotDePasse(c.motDePasse, env.PBKDF2_ITERATIONS), maintenant, compte.id),
-      env.DB.prepare("DELETE FROM sessions WHERE compte = ?").bind(compte.id)
-    ]);
-    return reponse(await ouvrirSession(compte));
   }
   return reponse({ erreur: "introuvable" }, 404);
 }
@@ -354,7 +378,7 @@ function simulation(requete, env, url) {
   return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paiement simulé</title>' +
     '<body style="font:18px system-ui;max-width:420px;margin:40px auto;padding:0 16px;text-align:center"><h1>Paiement simulé</h1>' +
     '<p>En local seulement : aucune somme n\'est prélevée.</p><p><a href="' + lien + '" style="display:inline-block;padding:14px 24px;background:#FFC233;color:#1D1B4F;border-radius:999px;font-weight:800;text-decoration:none">Payer (simulation)</a></p>' +
-    '<p><a href="' + retour.replace("plus=retour", "plus=annule") + '">Annuler</a></p></body>',
+    '<p><a href="' + retour.replace("plus=retour", "plus=echec") + '">Annuler</a></p></body>',
   { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
 

@@ -2,10 +2,11 @@
 DEV=1
 TURNSTILE_SECRET=1x0000000000000000000000000000000AA
 SEL=sel-de-test-local
-# Tchip+ en local : paiement simulé (aucun prélèvement), retour vers le jeu servi par « npm run serve ».
-# Les prix ci-dessous sont des EXEMPLES pour tester, pas des prix décidés.
+# Tchip+ et compte en local : paiement et e-mails simulés (rien n'est prélevé ni envoyé), retour vers le jeu servi par « npm run serve ».
+# Prix : la proposition de lancement (à valider), en francs CFA.
+PLUS_OFFRES='[{"id":"mois","nom":"1 mois","jours":30,"prix":500,"devise":"XOF"},{"id":"trimestre","nom":"3 mois","jours":90,"prix":1200,"devise":"XOF"},{"id":"an","nom":"1 an","jours":365,"prix":3500,"devise":"XOF"}]'
+EMAIL=simulation
+LIENS_URL=http://localhost:8000/?api=http://127.0.0.1:8787
 PAIEMENT=simulation
-PLUS_OFFRES='[{"id":"mois","nom":"1 mois","jours":30,"prix":1000,"devise":"XOF"},{"id":"trimestre","nom":"3 mois","jours":90,"prix":2500,"devise":"XOF"},{"id":"an","nom":"1 an","jours":365,"prix":8000,"devise":"XOF"}]'
 RETOUR_URL=http://localhost:8000/?plus=retour&api=http://127.0.0.1:8787
 ORIGINE_API=http://127.0.0.1:8787
-SMS=simulation

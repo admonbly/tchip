@@ -130,15 +130,15 @@ Ce qui est envoyé : ouverture, fin de partie (score), partage, activation du ra
 
 ## 7 bis. Tchip+ et compte : ce que ça change pour les stores
 
-Le code est prêt (voir `api/README.md`), fermé tant que le paiement et les SMS ne sont pas branchés.
+Le code est prêt (voir `api/README.md`), fermé tant que Jèko (paiement) et Resend (e-mails) ne sont pas configurés.
 
-- **Où payer** : sur le **site** (tchip.app), pass en mobile money, carte, PayPal. Dans les **apps**, jamais de bouton ou de texte qui renvoie vers un paiement extérieur (refus, voire retrait). L'achat intégré (RevenueCat) reste à faire pour vendre dans les apps.
+- **Où payer** : sur le **site** (tchip.app), pass en mobile money via Jèko (Wave, Orange Money, MTN, Moov, Djamo). Dans les **apps**, jamais de bouton ou de texte qui renvoie vers un paiement extérieur (refus, voire retrait). L'achat intégré (RevenueCat) reste à faire pour vendre dans les apps.
 - **Code et lien d'activation dans les apps** : réglé par `ACTIVATION_DANS_APP` en haut de la partie Tchip+ d'`app.js`. **Android : oui. iPhone : non** tant que l'achat intégré n'existe pas (Apple refuse les « clés de licence » qui contournent son achat ; une fois l'achat intégré en place, l'accès à un achat fait ailleurs devient permis, règle 3.1.3(b)).
 - **Compte** : la suppression du compte est dans l'app (Réglages › Mon compte), comme Apple l'exige.
 - **Déclarations à mettre à jour avant d'ouvrir le compte et les pass** :
-  - App Store (confidentialité) : *Coordonnées › Numéro de téléphone* (fonctionnement de l'app, lié à l'identité), *Identifiants › Identifiant utilisateur* (le compte), pas de suivi. `PrivacyInfo.xcprivacy` : ajouter les mêmes types.
-  - Google Play (sécurité des données) : *Informations personnelles › Numéro de téléphone* et *Identifiants*, collectés, non partagés (Cloudflare et le fournisseur de SMS sont des sous-traitants), chiffrés en transit, suppression possible dans l'app.
-  - Page de confidentialité : déjà à jour ; y nommer le prestataire de paiement et celui des SMS une fois choisis.
+  - App Store (confidentialité) : *Coordonnées › Adresse e-mail* (fonctionnement de l'app, liée à l'identité), *Identifiants › Identifiant utilisateur* (le compte), pas de suivi. `PrivacyInfo.xcprivacy` : ajouter les mêmes types.
+  - Google Play (sécurité des données) : *Informations personnelles › Adresse e-mail* et *Identifiants*, collectés, non partagés (Cloudflare et Resend sont des sous-traitants), chiffrés en transit, suppression possible dans l'app.
+  - Page de confidentialité : déjà à jour (Jèko pour le paiement, Resend pour les e-mails).
 
 ## 8. À chaque nouvelle version
 

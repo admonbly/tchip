@@ -1346,7 +1346,7 @@
   // viendra avec RevenueCat. Saisir un code acheté ailleurs : sur Android oui ; sur iPhone, seulement une fois
   // l'achat intégré en place (Apple refuse les « clés de licence » qui contournent son achat).
   var ACTIVATION_DANS_APP = { android: true, ios: false };
-  // Le compte reste caché tant que l'envoi de SMS n'est pas branché sur le serveur (api/README.md) ; en local, il est ouvert.
+  // Le compte reste caché tant que l'envoi d'e-mails n'est pas branché sur le serveur (api/README.md) ; en local, il est ouvert.
   var COMPTE_OUVERT = false;
   var FORMAT_CODE = /^TCHIP-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/; // sans I, O, 0, 1 : rien à confondre
   function etatPlus() {
@@ -1436,11 +1436,15 @@
     }).catch(function () { toast(t("Pas de connexion : réessaie quand tu auras du réseau.")); return false; });
   }
   // Offres (pass) du site : lues sur le serveur, qui fixe les prix. Vide tant que le paiement n'est pas ouvert.
-  var offresPlus = null;
+  var offresPlus = null, methodesPlus = [], passChoisi = "";
+  // Les moyens de paiement mobile money proposés par Jèko (le serveur dit lesquels sont ouverts).
+  var NOMS_METHODES = { wave: "Wave", orange: "Orange Money", mtn: "MTN MoMo", moov: "Moov Money", djamo: "Djamo" };
   function chargerOffres() {
     if (plateforme() !== "web") return;
     appelPlus("/plus/offres").then(function (d) {
       offresPlus = d.statut === 200 && Array.isArray(d.offres) ? d.offres : [];
+      methodesPlus = d.statut === 200 && Array.isArray(d.methodes) ? d.methodes.filter(function (m) { return NOMS_METHODES[m]; }) : [];
+      if (!methodesPlus.length) offresPlus = []; // pas de moyen de paiement : rien à vendre
       if (feuilleOuverte("tchip-plus")) feuilleTchipPlus();
     }).catch(function () { offresPlus = []; if (feuilleOuverte("tchip-plus")) feuilleTchipPlus(); });
   }
@@ -1448,14 +1452,15 @@
     var n = String(o.prix).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
     return o.devise === "XOF" || o.devise === "XAF" ? n + " F CFA" : n + " " + esc(o.devise);
   }
-  function acheterPass(id) {
-    var bouton = document.querySelector('[data-pass="' + id + '"]');
+  function choisirPass(id) { passChoisi = id; feuilleTchipPlus(); }
+  function acheterPass(id, methode) {
+    var bouton = document.querySelector('[data-methode="' + methode + '"]');
     if (bouton) { bouton.disabled = true; bouton.textContent = t("Ouverture du paiement…"); }
-    appelPlus("/plus/commande", { pass: id, appareil: appareilPlus(), langue: L }).then(function (d) {
+    appelPlus("/plus/commande", { pass: id, methode: methode, appareil: appareilPlus(), langue: L }).then(function (d) {
       var sure = /^https:\/\//.test(d.url || "") || (API_TCHIP.indexOf("http://") === 0 && /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(d.url || "")); // http : en local seulement
       if (d.statut === 200 && sure) {
         ecrire("tchip:plus-commande", { ref: d.ref, cree: Date.now() });
-        signal("TchipPlus.commande", { pass: id });
+        signal("TchipPlus.commande", { pass: id, methode: methode });
         location.href = d.url;
         return;
       }
@@ -1504,10 +1509,21 @@
     // Sur le site : les pass et leur prix (fixés par le serveur). Dans les apps : pas de paiement extérieur.
     if (web && offresPlus === null) { h += '<p class="plus-gratuit">' + t("Chargement des offres…") + '</p>'; chargerOffres(); }
     else if (web && offresPlus.length) {
-      h += '<div class="plus-offres">' + offresPlus.map(function (o) {
-        return '<div class="plus-offre"><div><b>' + esc(o.nom) + '</b><span>' + prixLisible(o) + '</span></div>' +
-          '<button class="btn plus" data-act="plus-acheter" data-pass="' + esc(o.id) + '">' + t("Choisir") + '</button></div>';
-      }).join("") + '</div><p class="petit centre">' + t("Paiement sécurisé : mobile money, carte ou PayPal. Sans renouvellement automatique : tu repasses en gratuit à la fin du pass.") + '</p>';
+      var choisi = offresPlus.filter(function (o) { return o.id === passChoisi; })[0];
+      if (choisi) {
+        // 2e étape : le moyen de paiement (Jèko envoie ensuite vers l'application mobile money choisie)
+        h += '<div class="plus-offre choisi"><div><b>' + esc(choisi.nom) + '</b><span>' + prixLisible(choisi) + '</span></div>' +
+          '<button class="btn-mini" data-act="plus-pass" data-pass="">' + t("Changer") + '</button></div>' +
+          '<p class="question">' + t("Payer avec :") + '</p><div class="plus-methodes">' + methodesPlus.map(function (m) {
+            return '<button class="btn secondaire" data-act="plus-payer" data-pass="' + esc(choisi.id) + '" data-methode="' + m + '">' + esc(NOMS_METHODES[m]) + '</button>';
+          }).join("") + '</div>';
+      } else {
+        h += '<div class="plus-offres">' + offresPlus.map(function (o) {
+          return '<div class="plus-offre"><div><b>' + esc(o.nom) + '</b><span>' + prixLisible(o) + '</span></div>' +
+            '<button class="btn plus" data-act="plus-pass" data-pass="' + esc(o.id) + '">' + t("Choisir") + '</button></div>';
+        }).join("") + '</div>';
+      }
+      h += '<p class="petit centre">' + t("Paiement sécurisé par mobile money avec Jèko. Sans renouvellement automatique : tu repasses en gratuit à la fin du pass.") + '</p>';
     } else {
       h += interet ? '<p class="plus-note">✓ ' + t("C'est noté : tu le verras ici dès qu'il sera prêt.") + '</p>'
         : '<button class="btn plus" data-act="plus-interet">' + t("Ça m'intéresse") + '</button>';
@@ -1548,36 +1564,27 @@
   }
 
   // ---------- Compte (facultatif) ----------
-  // Pseudo + numéro de téléphone (vérifié par un code SMS) + mot de passe. Il sert à retrouver Tchip+ sur un nouveau
-  // téléphone ; la progression du jeu reste sur l'appareil. Le serveur ne garde pas le numéro en clair.
-  // Sur l'appareil : { jeton, pseudo } (le jeton ouvre la session ; il ne sort jamais de l'app, sauf vers api/).
-  var INDICATIFS = { CI: "225", SN: "221", CM: "237", CD: "243", BE: "32", CH: "41", FR: "33", QC: "1", DZ: "213", RE: "262",
-    BF: "226", HT: "509", CG: "242", BJ: "229", GP: "590", MQ: "596", TG: "228", ML: "223", TD: "235", MA: "212", TN: "216", MG: "261", GA: "241" };
-  // Pays où l'on compose un 0 devant le numéro national, à retirer après l'indicatif (06… → +33 6…).
-  var ZERO_NATIONAL = ["FR", "BE", "CH", "RE", "GP", "MQ", "MA", "DZ", "TN", "MG"];
-  var compteEtape = { mode: "connexion", pays: "", numero: "", pseudo: "" };
+  // Un pseudo (jamais de nom ni de prénom), une adresse e-mail activée par un lien reçu par e-mail, un mot de passe.
+  // Il sert à retrouver Tchip+ sur un autre téléphone ; la progression du jeu reste sur l'appareil.
+  // Le serveur ne garde pas l'adresse en clair. Sur l'appareil : { jeton, pseudo }.
+  var compteEtape = { mode: "connexion", email: "", pseudo: "", lien: "", lienTest: "" };
   function session() { var s = lire("tchip:session", null); return s && /^[0-9a-f]{64}$/.test(s.jeton || "") ? s : null; }
-  function telephoneE164(pays, numero) {
-    var n = String(numero || "").replace(/\D/g, "");
-    if (/^\+/.test(String(numero).trim())) return "+" + n; // déjà au format international
-    if (ZERO_NATIONAL.indexOf(pays) !== -1) n = n.replace(/^0/, "");
-    return INDICATIFS[pays] ? "+" + INDICATIFS[pays] + n : "";
-  }
   function appelCompte(chemin, corps) {
-    corps = Object.assign({ appareil: appareilPlus() }, corps);
+    corps = Object.assign({ appareil: appareilPlus(), langue: L }, corps);
     return fetch(API_TCHIP + "/compte/" + chemin, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { d.statut = r.status; return d; }); });
   }
   var MESSAGES_COMPTE = {
-    telephone: "Ce numéro n'est pas valide. Choisis le pays, puis tape ton numéro.",
+    "email-invalide": "Cette adresse e-mail n'est pas valide.",
     pseudo: "Choisis un pseudo de 2 à 30 signes (lettres, chiffres, espace, point, tiret).",
     "mot de passe": "Le mot de passe doit faire au moins 8 signes.",
-    existe: "Ce numéro a déjà un compte : connecte-toi.",
+    existe: "Cette adresse a déjà un compte : connecte-toi.",
     robot: "La vérification anti-robot a échoué. Réessaie.",
     limite: "Trop d'essais : réessaie dans une heure.",
-    sms: "L'envoi de SMS n'est pas encore ouvert. Réessaie bientôt.",
-    code: "Code incorrect ou expiré.",
-    identifiants: "Numéro ou mot de passe incorrect.",
+    email: "L'envoi d'e-mails n'est pas encore ouvert. Réessaie bientôt.",
+    lien: "Ce lien a expiré ou a déjà servi. Demande-en un nouveau.",
+    identifiants: "Adresse ou mot de passe incorrect.",
+    "non active": "Ton compte n'est pas encore activé : ouvre le lien reçu par e-mail.",
     session: "Ta session a expiré : reconnecte-toi."
   };
   function erreurCompte(d) {
@@ -1587,7 +1594,7 @@
   // Session ouverte : on la garde, et Tchip+ suit (s'il est permis sur cette plateforme).
   function ouvrirSessionCompte(d) {
     ecrire("tchip:session", { jeton: d.jeton, pseudo: d.pseudo });
-    compteEtape = { mode: "connexion", pays: compteEtape.pays, numero: "", pseudo: "" };
+    compteEtape = { mode: "connexion", email: "", pseudo: "", lien: "", lienTest: "" };
     if (typeof d.fin === "number" && activationPermise()) enregistrerPlus(d, "compte");
     toast(t("Bienvenue, {pseudo} !", { pseudo: d.pseudo }));
     feuilleCompte();
@@ -1606,58 +1613,62 @@
       }
     }).catch(function () {});
   }
+  // Liens reçus par e-mail : ?verifier=… active le compte, ?reinitialiser=… ouvre le choix d'un nouveau mot de passe.
+  function lienCompteDansAdresse(adresse) {
+    var v = /[?&]verifier=([0-9a-f]{64})\b/.exec(adresse || ""), r = /[?&]reinitialiser=([0-9a-f]{64})\b/.exec(adresse || "");
+    return v ? { but: "verifier", jeton: v[1] } : r ? { but: "reinitialiser", jeton: r[1] } : null;
+  }
+  function ouvrirLienCompte(l) {
+    if (l.but === "reinitialiser") { compteEtape = { mode: "nouveau", email: "", pseudo: "", lien: l.jeton, lienTest: "" }; return feuilleCompte(); }
+    toast(t("Activation de ton compte…"));
+    appelCompte("verifier", { lien: l.jeton }).then(function (d) {
+      if (d.statut === 200) return ouvrirSessionCompte(d);
+      toast(erreurCompte(d));
+    }).catch(function () { toast(t("Ça n'a pas marché. Vérifie ta connexion et réessaie.")); });
+  }
 
-  function champTelephone() {
-    var pays = compteEtape.pays || (INDICATIFS[monPays()] ? monPays() : "CI");
-    var options = Object.keys(INDICATIFS).sort(function (a, b) { return paysInfo(a).nom.localeCompare(paysInfo(b).nom); }).map(function (c) {
-      return '<option value="' + c + '"' + (c === pays ? ' selected' : '') + '>' + esc(paysInfo(c).nom) + ' (+' + INDICATIFS[c] + ')</option>';
-    }).join("");
-    return '<label for="c-pays">' + t("Numéro de téléphone") + '</label><div class="champ-tel">' +
-      '<select id="c-pays" aria-label="' + t("Pays de ton numéro") + '">' + options + '</select>' +
-      '<input id="c-numero" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="20" value="' + esc(compteEtape.numero) + '" placeholder="07 08 09 10 11"></div>';
-  }
-  function lireTelephone() {
-    var p = document.getElementById("c-pays"), n = document.getElementById("c-numero");
-    if (p) compteEtape.pays = p.value;
-    if (n) compteEtape.numero = n.value;
-    return telephoneE164(compteEtape.pays, compteEtape.numero);
-  }
   function feuilleCompte() {
     var s = session(), h = enteteFeuille(t("Mon compte"), true);
     if (s) {
       var p = etatPlus(), fin = p && p.fin !== Infinity ? dateFin(p.fin) : "";
       h += '<div class="plus-tete">' + mascotte("joie", false) + '<p><b>' + esc(s.pseudo) + '</b><br>' +
         (estAbonnePlus() ? (fin ? t("Tchip+ actif jusqu'au {date}.", { date: fin }) : t("Actif")) : t("Pas de Tchip+ en cours.")) + '</p></div>' +
-        '<p class="petit">' + t("Sur un nouveau téléphone, connecte-toi avec ton numéro et ton mot de passe : ton Tchip+ te suit. Ta progression reste sur chaque appareil.") + '</p>' +
+        '<p class="petit">' + t("Sur un nouveau téléphone, connecte-toi avec ton adresse e-mail et ton mot de passe : ton Tchip+ te suit. Ta progression reste sur chaque appareil.") + '</p>' +
         '<div class="actions"><button class="btn secondaire" data-act="compte-deconnexion">' + t("Se déconnecter") + '</button></div>' +
-        '<details class="plus-activer"><summary>' + t("Supprimer mon compte") + '</summary><form id="form-compte" data-but="supprimer">' +
-        '<p class="petit">' + t("Ton pseudo, ton numéro (gardé sous forme d'empreinte) et ton mot de passe seront effacés. Un Tchip+ déjà payé reste actif jusqu'à sa fin.") + '</p>' +
+        '<details class="plus-activer"><summary>' + t("Supprimer mon compte") + '</summary><form id="form-compte" class="formulaire" data-but="supprimer">' +
+        '<p class="petit">' + t("Ton pseudo, ton adresse (gardée sous forme d'empreinte) et ton mot de passe seront effacés. Un Tchip+ déjà payé reste actif jusqu'à sa fin.") + '</p>' +
         '<input id="c-mdp" type="password" autocomplete="current-password" placeholder="' + t("Mot de passe") + '" aria-label="' + t("Mot de passe") + '">' +
         '<button type="submit" class="btn secondaire danger">' + t("Supprimer définitivement") + '</button></form></details>';
       return feuille(h, "compte");
     }
-    var m = compteEtape.mode, mdp = function (nouveau) {
+    var m = compteEtape.mode;
+    var champEmail = '<label for="c-email">' + t("Adresse e-mail") + '</label>' +
+      '<input id="c-email" type="email" inputmode="email" autocomplete="email" maxlength="254" value="' + esc(compteEtape.email) + '" placeholder="aya@exemple.com">';
+    var mdp = function (nouveau) {
       return '<label for="c-mdp">' + (nouveau ? t("Nouveau mot de passe (8 signes au moins)") : t("Mot de passe")) + '</label>' +
-        '<input id="c-mdp" type="password" autocomplete="' + (nouveau ? "new-password" : "current-password") + '" minlength="' + (nouveau ? 8 : 1) + '" maxlength="128">';
+        '<input id="c-mdp" type="password" autocomplete="' + (nouveau ? "new-password" : "current-password") + '" maxlength="128">';
     };
-    var code = '<label for="c-code">' + t("Code reçu par SMS") + '</label>' +
-      '<input id="c-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="123456">';
     var robot = '<div id="zone-turnstile" class="turnstile"></div>';
-    h += '<p class="petit">' + t("Facultatif. Un compte sert à retrouver ton Tchip+ sur un autre téléphone. Ton numéro sert seulement à t'envoyer un code par SMS : on ne le garde pas en clair.") + '</p>';
+    var lienTest = compteEtape.lienTest ? '<p class="petit"><a href="' + esc(compteEtape.lienTest) + '">' + t("Ouvrir le lien (simulation locale)") + '</a></p>' : '';
+    h += '<p class="petit">' + t("Facultatif. Un compte sert à retrouver ton Tchip+ sur un autre téléphone. On te demande seulement un pseudo, ton adresse e-mail et un mot de passe. Ton adresse n'est pas gardée en clair.") + '</p>';
+    if (m === "attente" || m === "envoye") {
+      h += '<div class="plus-tete">' + mascotte("joie", false) + '<p><b>' + (m === "attente" ? t("Vérifie ta boîte mail !") : t("E-mail envoyé")) + '</b><br>' +
+        (m === "attente" ? t("On t'a envoyé un lien pour activer ton compte. Il vaut 24 heures. Pense à regarder dans les indésirables.")
+          : t("Si un compte existe pour cette adresse, un lien pour choisir un nouveau mot de passe vient de partir. Il vaut 24 heures.")) + '</p></div>' + lienTest +
+        '<div class="liens-compte"><button class="lien" data-act="compte-mode" data-mode="connexion">' + t("J'ai déjà un compte") + '</button>' +
+        (m === "attente" ? '<button class="lien" data-act="compte-mode" data-mode="inscription">' + t("Renvoyer l'e-mail") + '</button>' : '') + '</div>';
+      return feuille(h, "compte");
+    }
     h += '<form id="form-compte" class="formulaire form-compte" data-but="' + m + '">';
     if (m === "inscription") {
       h += '<label for="c-pseudo">' + t("Pseudo") + '</label><input id="c-pseudo" maxlength="30" autocomplete="nickname" value="' + esc(compteEtape.pseudo) + '" placeholder="' + t("Ex. : Aya de Yopougon") + '">' +
-        champTelephone() + mdp(true) + robot + '<button type="submit" class="btn">' + t("Recevoir mon code par SMS") + '</button>';
-    } else if (m === "code") {
-      h += '<p>' + t("On t'a envoyé un code par SMS au {numero}.", { numero: esc(telephoneE164(compteEtape.pays, compteEtape.numero)) }) + '</p>' + code +
-        '<button type="submit" class="btn">' + t("Valider") + '</button>';
+        champEmail + mdp(true) + robot + '<button type="submit" class="btn">' + t("Créer mon compte") + '</button>';
     } else if (m === "oubli") {
-      h += champTelephone() + robot + '<button type="submit" class="btn">' + t("Recevoir un code par SMS") + '</button>';
+      h += champEmail + robot + '<button type="submit" class="btn">' + t("Recevoir un lien par e-mail") + '</button>';
     } else if (m === "nouveau") {
-      h += '<p>' + t("On t'a envoyé un code par SMS au {numero}.", { numero: esc(telephoneE164(compteEtape.pays, compteEtape.numero)) }) + '</p>' + code + mdp(true) +
-        '<button type="submit" class="btn">' + t("Changer mon mot de passe") + '</button>';
+      h += mdp(true) + '<button type="submit" class="btn">' + t("Changer mon mot de passe") + '</button>';
     } else {
-      h += champTelephone() + mdp(false) + '<button type="submit" class="btn">' + t("Se connecter") + '</button>';
+      h += champEmail + mdp(false) + '<button type="submit" class="btn">' + t("Se connecter") + '</button>';
     }
     h += '<p class="erreur-form" id="erreur-compte" role="alert" hidden></p></form><div class="liens-compte">' +
       (m !== "connexion" ? '<button class="lien" data-act="compte-mode" data-mode="connexion">' + t("J'ai déjà un compte") + '</button>' : '') +
@@ -1666,15 +1677,19 @@
     feuille(h, "compte");
     if (m === "inscription" || m === "oubli") monterTurnstile();
   }
-  function changerModeCompte(mode) { lireTelephone(); compteEtape.mode = mode; feuilleCompte(); }
+  function lireChampsCompte() {
+    var e = document.getElementById("c-email"), p = document.getElementById("c-pseudo");
+    if (e) compteEtape.email = e.value.trim();
+    if (p) compteEtape.pseudo = p.value;
+  }
+  function changerModeCompte(mode) { lireChampsCompte(); compteEtape.mode = mode; compteEtape.lienTest = ""; feuilleCompte(); }
   function envoyerCompte(form) {
     var but = form.getAttribute("data-but"), err = document.getElementById("erreur-compte"), bouton = form.querySelector("button[type=submit]");
     function valeur(id) { var e = document.getElementById(id); return e ? e.value : ""; }
-    function echec(d) { if (err) { err.textContent = erreurCompte(d); err.hidden = false; } else toast(erreurCompte(d)); bouton.disabled = false; remettreRobot(); }
     function remettreRobot() { if (window.turnstile && widgetTurnstile !== null) { try { window.turnstile.reset(widgetTurnstile); } catch (x) {} } jetonTurnstile = ""; }
-    // en local, le serveur renvoie le code du SMS simulé : on l'affiche pour pouvoir tester
-    function codeDeTest(d) { if (d.dev) toast(t("Code (simulation locale) : {code}", { code: d.dev })); }
-    var s = session(), tel = lireTelephone(), corps;
+    function echec(d) { if (err) { err.textContent = erreurCompte(d); err.hidden = false; } else toast(erreurCompte(d)); bouton.disabled = false; remettreRobot(); }
+    var s = session();
+    lireChampsCompte();
     if (err) err.hidden = true;
     if ((but === "inscription" || but === "oubli") && !jetonTurnstile) return echec({ erreur: "robot" });
     bouton.disabled = true;
@@ -1685,33 +1700,24 @@
         ecrire("tchip:session", null); toast(t("Ton compte est supprimé.")); feuilleCompte();
       }).catch(echec);
     }
-    if (but === "inscription") {
-      compteEtape.pseudo = valeur("c-pseudo");
-      corps = { pseudo: compteEtape.pseudo, telephone: tel, motDePasse: valeur("c-mdp"), turnstile: jetonTurnstile };
-      return appelCompte("inscription", corps).then(function (d) {
+    if (but === "inscription" || but === "oubli") {
+      var corps = but === "inscription"
+        ? { pseudo: compteEtape.pseudo, email: compteEtape.email, motDePasse: valeur("c-mdp"), turnstile: jetonTurnstile }
+        : { email: compteEtape.email, turnstile: jetonTurnstile };
+      return appelCompte(but, corps).then(function (d) {
         if (d.statut !== 200) return echec(d);
-        codeDeTest(d); compteEtape.mode = "code"; feuilleCompte();
-      }).catch(echec);
-    }
-    if (but === "code") {
-      return appelCompte("verifier", { telephone: tel, code: valeur("c-code") }).then(function (d) {
-        if (d.statut !== 200) return echec(d);
-        ouvrirSessionCompte(d);
-      }).catch(echec);
-    }
-    if (but === "oubli") {
-      return appelCompte("oubli", { telephone: tel, turnstile: jetonTurnstile }).then(function (d) {
-        if (d.statut !== 200) return echec(d);
-        codeDeTest(d); compteEtape.mode = "nouveau"; feuilleCompte();
+        compteEtape.mode = but === "inscription" ? "attente" : "envoye";
+        compteEtape.lienTest = d.dev || ""; // en local seulement : le serveur renvoie le lien de l'e-mail simulé
+        feuilleCompte();
       }).catch(echec);
     }
     if (but === "nouveau") {
-      return appelCompte("reinitialiser", { telephone: tel, code: valeur("c-code"), motDePasse: valeur("c-mdp") }).then(function (d) {
+      return appelCompte("reinitialiser", { lien: compteEtape.lien, motDePasse: valeur("c-mdp") }).then(function (d) {
         if (d.statut !== 200) return echec(d);
         ouvrirSessionCompte(d);
       }).catch(echec);
     }
-    return appelCompte("connexion", { telephone: tel, motDePasse: valeur("c-mdp") }).then(function (d) {
+    return appelCompte("connexion", { email: compteEtape.email, motDePasse: valeur("c-mdp") }).then(function (d) {
       if (d.statut !== 200) return echec(d);
       ouvrirSessionCompte(d);
     }).catch(echec);
@@ -2418,7 +2424,8 @@
       case "quitter-culture": return quitterCulture();
       case "tchip-plus": signal("TchipPlus.vu", { depuis: b.getAttribute("data-depuis") || "reglages" }); return feuilleTchipPlus();
       case "plus-interet": return noterInteretPlus();
-      case "plus-acheter": return acheterPass(b.getAttribute("data-pass"));
+      case "plus-pass": return choisirPass(b.getAttribute("data-pass"));
+      case "plus-payer": return acheterPass(b.getAttribute("data-pass"), b.getAttribute("data-methode"));
       case "copier-code-plus": return copierCodePlus();
       case "partager-code-plus": return partagerCodePlus();
       case "compte": return feuilleCompte();
@@ -2551,7 +2558,7 @@
     var api = new URLSearchParams(location.search).get("api");
     if (local && !estNatif() && api && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(api)) {
       API_TCHIP = api;
-      COMPTE_OUVERT = true; // le Worker local simule les SMS
+      COMPTE_OUVERT = true; // le Worker local simule les e-mails
       API_PROPOSITIONS = api + "/propositions";
       TURNSTILE_CLE = "1x00000000000000000000AA";
     }
@@ -2567,15 +2574,19 @@
   verifierRappel();
   rafraichirContenu();
   // Tchip+ : retour de la page de paiement (?plus=retour), ou lien d'activation ouvert sur le site (?activer=CODE).
+  // Compte : lien reçu par e-mail (?verifier=… pour activer, ?reinitialiser=… pour un nouveau mot de passe).
   (function () {
     var adresse = location.search, code = codeDansAdresse(adresse), retour = /[?&]plus=retour\b/.test(adresse);
-    if (code || retour) {
-      try { history.replaceState(null, "", location.pathname + location.search.replace(/[?&](activer|code|plus)=[^&]*/g, "").replace(/^&/, "?") + location.hash); } catch (e) {}
+    var echec = /[?&]plus=echec\b/.test(adresse), lienCompte = lienCompteDansAdresse(adresse);
+    if (code || retour || echec || lienCompte) { // ces jetons n'ont rien à faire dans l'historique ni dans un partage
+      try { history.replaceState(null, "", location.pathname + location.search.replace(/[?&](activer|code|plus|verifier|reinitialiser)=[^&]*/g, "").replace(/^&/, "?") + location.hash); } catch (e) {}
     }
     if (code && activationPermise()) activerCode(code);
     else if (retour) { toast(t("Paiement reçu ? On active ton Tchip+…")); attendrePaiement(0); }
+    else if (echec) { ecrire("tchip:plus-commande", null); toast(t("Le paiement n'a pas abouti : rien n'a été prélevé. Tu peux réessayer.")); }
     else rafraichirPlus();
-    rafraichirCompte();
+    if (lienCompte) ouvrirLienCompte(lienCompte);
+    else rafraichirCompte();
   })();
   signal("Ouverture");
 

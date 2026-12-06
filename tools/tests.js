@@ -291,10 +291,11 @@ test("Tchip+ : seules les offres bien formées sont vendues, et une commande vis
   assert.deepStrictEqual(offres.map((o) => o.id), ["mois"]);
   assert.deepStrictEqual(P.lireOffres("pas du json"), []);
   assert.deepStrictEqual(P.lireOffres(undefined), []);
-  const app = "0123456789abcdef0123456789abcdef";
-  assert.ok(P.verifierCommande({ pass: "mois", appareil: app }, offres).ok);
-  assert.strictEqual(P.verifierCommande({ pass: "an", appareil: app }, offres).erreur, "pass");
-  assert.strictEqual(P.verifierCommande({ pass: "mois", appareil: "moi" }, offres).erreur, "appareil");
+  const app = "0123456789abcdef0123456789abcdef", methodes = ["wave", "orange"];
+  assert.ok(P.verifierCommande({ pass: "mois", methode: "wave", appareil: app }, offres, methodes).ok);
+  assert.strictEqual(P.verifierCommande({ pass: "an", methode: "wave", appareil: app }, offres, methodes).erreur, "pass");
+  assert.strictEqual(P.verifierCommande({ pass: "mois", methode: "bitcoin", appareil: app }, offres, methodes).erreur, "methode");
+  assert.strictEqual(P.verifierCommande({ pass: "mois", methode: "wave", appareil: "moi" }, offres, methodes).erreur, "appareil");
 });
 test("Tchip+ : un pass prolonge l'abonnement en cours, sinon part d'aujourd'hui ; le paiement doit correspondre", async () => {
   const P = await import("../api/src/plus.js");
@@ -307,34 +308,54 @@ test("Tchip+ : un pass prolonge l'abonnement en cours, sinon part d'aujourd'hui 
   assert.ok(!P.paiementConforme(cmd, { payee: true, montant: 100, devise: "XOF" }), "montant différent");
   assert.ok(!P.paiementConforme(cmd, { payee: false }), "paiement refusé");
   assert.ok(!P.paiementConforme(null, { payee: true }));
+  assert.ok(P.paiementConforme(cmd, { payee: true, montantCentimes: 100000, devise: "XOF" }), "Jèko : montant en centimes");
+  assert.ok(!P.paiementConforme(cmd, { payee: true, montantCentimes: 50000, devise: "XOF" }), "Jèko : moitié du prix");
 });
-test("Tchip+ : aucun paiement simulé en ligne, aucun fournisseur à moitié branché", async () => {
+test("Tchip+ : aucun paiement simulé en ligne, aucun fournisseur sans ses clés", async () => {
   const { fournisseur } = await import("../api/src/paiement.js");
   assert.strictEqual(fournisseur({ PAIEMENT: "simulation" }), null, "simulation refusée hors local");
   assert.ok(fournisseur({ PAIEMENT: "simulation", DEV: "1" }));
-  assert.strictEqual(fournisseur({ PAIEMENT: "saspay" }), null, "SasPay pas encore branché : rien à vendre");
+  assert.strictEqual(fournisseur({ PAIEMENT: "jeko" }), null, "Jèko sans clés : rien à vendre");
+  assert.strictEqual(fournisseur({ PAIEMENT: "jeko", JEKO_API_KEY: "k", JEKO_API_KEY_ID: "i", JEKO_STORE_ID: "s" }), null, "pas de vente sans secret de webhook");
+  assert.ok(fournisseur({ PAIEMENT: "jeko", JEKO_API_KEY: "k", JEKO_API_KEY_ID: "i", JEKO_STORE_ID: "s", JEKO_WEBHOOK_SECRET: "w" }));
   assert.strictEqual(fournisseur({}), null);
   assert.strictEqual(fournisseur({ PAIEMENT: "toString" }), null);
 });
+test("Tchip+ : une notification Jèko n'est crue que si sa signature est bonne", async () => {
+  const { FOURNISSEURS, signatureValide } = await import("../api/src/paiement.js");
+  const secret = "secret-de-test", corps = JSON.stringify({ status: "success", transactionType: "payment", amount: { amount: 50000, currency: "XOF" }, transactionDetails: { reference: "ref-12345" } });
+  const signe = require("crypto").createHmac("sha256", secret).update(corps).digest("hex");
+  assert.ok(await signatureValide(corps, signe, secret));
+  assert.ok(await signatureValide(corps, signe.toUpperCase(), secret), "hexadécimal en majuscules accepté");
+  assert.ok(!(await signatureValide(corps + " ", signe, secret)), "corps modifié");
+  assert.ok(!(await signatureValide(corps, signe, "autre-secret")));
+  assert.ok(!(await signatureValide(corps, "", secret)));
+  const req = (sig, evt) => ({ text: async () => corps, headers: { get: (n) => (n === "Jeko-Signature" ? sig : n === "Jeko-Event" ? evt : null) } });
+  const env = { JEKO_WEBHOOK_SECRET: secret };
+  assert.deepStrictEqual(await FOURNISSEURS.jeko.lireNotification(req(signe, "TRANSACTION_COMPLETED"), env), { ref: "ref-12345", payee: true, montantCentimes: 50000, devise: "XOF" });
+  assert.strictEqual(await FOURNISSEURS.jeko.lireNotification(req("faux", "TRANSACTION_COMPLETED"), env), null, "fausse signature");
+  assert.deepStrictEqual(await FOURNISSEURS.jeko.lireNotification(req(signe, "ESCROW_HELD"), env), { ignorer: true });
+});
 
-// ---------- Compte (api/src/compte.js et sms.js) ----------
-test("compte : pseudo, numéro international et mot de passe sont contrôlés", async () => {
+// ---------- Compte (api/src/compte.js et email.js) ----------
+test("compte : pseudo, adresse e-mail et mot de passe sont contrôlés", async () => {
   const K = await import("../api/src/compte.js");
   assert.strictEqual(K.pseudoValide("  Aya   de Yop "), "Aya de Yop");
   assert.strictEqual(K.pseudoValide("A"), "", "trop court");
   assert.strictEqual(K.pseudoValide("<script>"), "", "signes interdits");
   assert.strictEqual(K.pseudoValide("Kouassi_N'Guessan-2"), "Kouassi_N'Guessan-2");
-  assert.strictEqual(K.telephoneValide("+225 07 08 09 10 11"), "+2250708091011");
-  assert.strictEqual(K.telephoneValide("00 33 6 12 34 56 78"), "+33612345678");
-  assert.strictEqual(K.telephoneValide("0612345678"), "", "sans indicatif : refusé");
-  assert.strictEqual(K.telephoneValide("+0123456789"), "");
+  assert.strictEqual(K.emailValide(" Aya.K@Exemple.CI "), "aya.k@exemple.ci");
+  assert.strictEqual(K.emailValide("aya@exemple"), "", "sans domaine complet");
+  assert.strictEqual(K.emailValide("aya exemple.ci"), "");
+  assert.strictEqual(K.emailValide("<a@b.ci>"), "");
   assert.ok(!K.motDePasseValide("court"));
   assert.ok(K.motDePasseValide("un bon mot de passe"));
 });
-test("compte : codes SMS à 6 chiffres, mots de passe jamais gardés en clair", async () => {
+test("compte : liens à usage unique imprévisibles, mots de passe jamais gardés en clair", async () => {
   const K = await import("../api/src/compte.js");
-  assert.strictEqual(K.codeSms(new Uint8Array([0, 0, 0, 7])), "000007");
-  assert.ok(/^\d{6}$/.test(K.codeSms(new Uint8Array([255, 255, 255, 255]))));
+  const j = K.jetonLien(require("crypto").randomBytes(32));
+  assert.ok(K.FORMAT_JETON.test(j));
+  assert.notStrictEqual(j, K.jetonLien(require("crypto").randomBytes(32)));
   const h = await K.hacherMotDePasse("mangue piment 225", 10000);
   assert.ok(h.startsWith("pbkdf2$10000$") && !h.includes("mangue"), "empreinte seulement");
   assert.notStrictEqual(h, await K.hacherMotDePasse("mangue piment 225", 10000), "sel différent à chaque fois");
@@ -342,12 +363,16 @@ test("compte : codes SMS à 6 chiffres, mots de passe jamais gardés en clair", 
   assert.ok(!(await K.verifierMotDePasse("mangue piment 226", h)));
   assert.ok(!(await K.verifierMotDePasse("x", "n'importe quoi")));
 });
-test("compte : aucun SMS simulé en ligne, aucun fournisseur à moitié branché", async () => {
-  const { fournisseurSms } = await import("../api/src/sms.js");
-  assert.strictEqual(fournisseurSms({ SMS: "simulation" }), null);
-  assert.ok(fournisseurSms({ SMS: "simulation", DEV: "1" }));
-  assert.strictEqual(fournisseurSms({ SMS: "africastalking" }), null);
-  assert.strictEqual(fournisseurSms({}), null);
+test("compte : aucun e-mail simulé en ligne ; les e-mails n'injectent rien", async () => {
+  const { fournisseurEmail, messageCompte } = await import("../api/src/email.js");
+  assert.strictEqual(fournisseurEmail({ EMAIL: "simulation" }), null);
+  assert.ok(fournisseurEmail({ EMAIL: "simulation", DEV: "1" }));
+  assert.strictEqual(fournisseurEmail({ EMAIL: "resend" }), null, "Resend sans clé : compte fermé");
+  assert.ok(fournisseurEmail({ EMAIL: "resend", RESEND_CLE: "re_test" }));
+  const m = messageCompte("activation", "https://tchip.app/?verifier=abc", "<b>Aya</b>", "fr");
+  assert.ok(m.sujet.includes("Active") && m.texte.includes("https://tchip.app/?verifier=abc"));
+  assert.ok(!m.html.includes("<b>Aya</b>") && m.html.includes("&lt;b&gt;Aya"), "pseudo échappé dans le HTML");
+  assert.ok(messageCompte("motdepasse", "x", "Aya", "en").sujet.includes("password"));
 });
 
 test("les compteurs anti-abus voient une IPv4 entière et une IPv6 par /64", async () => {

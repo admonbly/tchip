@@ -284,6 +284,9 @@ button {
 .plus-offre b { display: block; font-size: 17px; }
 .plus-offre span { color: var(--encre-douce); font-weight: 700; }
 .plus-offre .btn { width: auto; min-height: 44px; padding: 8px 18px; font-size: 15px; }
+.plus-offre.choisi { border-color: var(--mangue); margin: 0 0 12px; }
+.plus-methodes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 8px 0 10px; }
+.plus-methodes .btn { min-height: 50px; font-size: 15px; padding: 8px 12px; }
 .plus-activer { margin: 4px 0 0; }
 .plus-activer summary { cursor: pointer; font-weight: 700; color: var(--encre-douce); text-align: center; padding: 6px; }
 .plus-activer form { display: grid; gap: 10px; margin-top: 8px; }
